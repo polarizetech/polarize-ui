@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { mountTrajectory3D, mountOscillatorBank } from '../../trajectory3d.js';
-import { Fader } from '@/components/controls';
+import { Knob } from '@/components/controls';
 export default { title: 'Science/Trajectory playback' };
 export function ReferenceFrameAndPhasors() {
   const [trajectory,setTrajectory]=useState<HTMLDivElement|null>(null), [bank,setBank]=useState<HTMLDivElement|null>(null);
@@ -14,5 +14,5 @@ export function ReferenceFrameAndPhasors() {
     const b=mountOscillatorBank(bank,{samples,duration:5});
     handles.current=v?[v,b]:[b]; return ()=>handles.current.forEach(h=>h.destroy());
   },[trajectory,bank]);
-  return <><p>Synthetic data. Reference arrows are directions, not forces. Dials share a fixed radial scale.</p><Fader label="Playback time" value={time} min={0} max={5} step={0.01} unit="s" digits={2} showRange={false} onChange={t=>{setTime(t);handles.current.forEach(h=>h.setTime(t));}}/><div ref={setTrajectory}/><div ref={setBank}/></>;
+  return <><p>Synthetic data. Reference arrows are directions, not forces. Dials share a fixed radial scale.</p><Knob size="xs" label="Playback time" value={time} min={0} max={5} step={0.01} unit="s" digits={2} showRange={false} onChange={t=>{setTime(t);handles.current.forEach(h=>h.setTime(t));}}/><div ref={setTrajectory}/><div ref={setBank}/></>;
 }

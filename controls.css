@@ -191,6 +191,7 @@
 .ui-knob:has(> input:focus-visible) .ui-knob__ring { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ui-knob[data-fine] .ui-knob__ring { box-shadow: 0 0 0 6px var(--ctl-signal-tint); }
 .ui-knob[data-hit] .ui-knob__cap { border-color: var(--ctl-signal); }
+.ui-knob--xs { --size: 40px; }
 .ui-knob--sm { --size: 56px; }
 .ui-knob--lg { --size: 112px; }
 
@@ -211,6 +212,7 @@
 .ui-playknob[aria-pressed="true"]::before { border-color: var(--ctl-signal); }
 .ui-playknob:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ui-playknob:disabled { opacity: .4; cursor: not-allowed; }
+.ui-playknob--xs { --size: 40px; }
 .ui-playknob--sm { --size: 56px; }
 .ui-playknob--lg { --size: 112px; }
 
