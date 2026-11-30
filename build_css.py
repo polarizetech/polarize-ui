@@ -38,7 +38,9 @@ BANNER = """/* design.css -- GENERATED from tokens.json by build_css.py. Do not 
 
 
 def _font_stack(key: str) -> str:
-    return TOKENS["type"]["serif"] if key == "serif" else TOKENS["type"]["sans"]
+    if key in ("serif", "geist"):
+        return TOKENS["type"][key]
+    return TOKENS["type"]["sans"]
 
 
 # Themes without their own epistemic/series palette borrow a validated one of matching
@@ -46,12 +48,11 @@ def _font_stack(key: str) -> str:
 # dev_check.py -- borrowing the hues is allowed, assuming they still pass is not.
 _FAMILY_BORROW = {
     "polarize": "dark",
-    "instrument": "light",
-    "instrument-dark": "dark",
 }
 
 
-DARK_MODES = {"polarize", "dark", "instrument-dark"}
+#: polarize (warm dark) is the only theme since 2026-11-24.
+DARK_MODES = {"polarize"}
 
 
 def _vars(mode: str, indent: int = 2) -> str:
@@ -66,6 +67,8 @@ def _vars(mode: str, indent: int = 2) -> str:
     out.append(f"  --foreground: {c['foreground']};")
     out.append(f"  --card: {c['surface']};")
     out.append(f"  --card-foreground: {c['foreground']};")
+    out.append(f"  --surface: {c['surface']};")
+    out.append(f"  --surface-2: {c['surface-2']};")
     out.append(f"  --popover: {c['surface-2']};")
     out.append(f"  --muted: {c['surface-2']};")
     out.append(f"  --muted-foreground: {c['muted-foreground']};")
@@ -77,6 +80,9 @@ def _vars(mode: str, indent: int = 2) -> str:
     out.append(f"  --shadow: {c['shadow']};")
     out.append(f"  --overlay: {c['overlay']};")
     out.append(f"  --font-primary: {_font_stack(primary_key)};")
+    if primary_key == "geist":
+        # A theme with its own sans swaps it everywhere the sans is named, not just the body.
+        out.append(f"  --font-sans: {_font_stack('geist')};")
     for name, v in fam.items():
         out.append(f"  --{name}: {v[fam_mode]};")
     for i, hex_ in enumerate(series, 1):
@@ -207,6 +213,13 @@ def _static() -> str:
   src: url("fonts/inter-variable.woff2") format("woff2");
 }}
 @font-face {{
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/geist-400.woff2") format("woff2");
+}}
+@font-face {{
   font-family: "IBM Plex Mono";
   font-style: normal;
   font-weight: 400 500;
@@ -237,6 +250,164 @@ body.ui {{
 .ui-header h1 em {{ font-style: normal; color: var(--accent); }}
 .ui-lede {{ color: var(--muted-foreground); font-size: var(--text-sm); margin-top: var(--space-1);
   max-width: 72ch; }}
+
+/* Navbar: a short sticky bar. data-autohide slides it up out of view while scrolling down and back
+   when scrolling up; at the top of the page it is always shown. Below the tablet breakpoint
+   (768px) .ui-navbar__items folds into a menu behind .ui-navbar__toggle, and .ui-navbar__wide
+   (secondary readouts, status text) is hidden. design.js wires the behaviour (initNavbar). */
+.ui-navbar {{
+  position: sticky; top: 0; z-index: 40;
+  background: var(--background); border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top, 0px);
+  transition: transform var(--motion-base) var(--ease);
+}}
+.ui-navbar.is-hidden {{ transform: translateY(-100%); }}
+.ui-navbar__bar {{
+  display: flex; align-items: center; gap: var(--space-4);
+  max-width: var(--navbar-max, var(--content-max)); margin: 0 auto; height: 44px;
+  padding: 0 max(var(--space-4), env(safe-area-inset-right, 0px)) 0 max(var(--space-4), env(safe-area-inset-left, 0px));
+}}
+.ui-navbar__brand {{
+  display: inline-flex; align-items: baseline; gap: var(--space-2); flex: none;
+  font-family: var(--font-display); font-size: var(--text-xl); line-height: 1;
+  color: var(--foreground); text-decoration: none; text-transform: none;
+}}
+.ui-navbar__version {{ font: 500 var(--text-xs)/1 var(--font-mono); color: var(--faint-foreground); }}
+.ui-navbar__items {{ display: flex; align-items: center; gap: var(--space-1); flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }}
+.ui-navbar__items::-webkit-scrollbar {{ display: none; }}
+.ui-navbar__link {{
+  background: none; border: 0; border-radius: var(--radius-sm); padding: 6px var(--space-3);
+  font: inherit; font-size: var(--text-sm); color: var(--muted-foreground);
+  text-decoration: none; cursor: pointer; white-space: nowrap;
+}}
+.ui-navbar__link:hover {{ color: var(--foreground); background: var(--surface-2); }}
+.ui-navbar__link[aria-current] {{ color: var(--foreground); background: var(--surface-2); }}
+.ui-navbar__link:focus-visible, .ui-navbar__toggle:focus-visible {{ outline: 2px solid var(--ring); outline-offset: 2px; }}
+.ui-navbar__actions {{ display: flex; align-items: center; gap: var(--space-3); margin-left: auto; flex: none; }}
+.ui-navbar__toggle {{
+  display: none; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none;
+  background: none; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--foreground); cursor: pointer;
+}}
+.ui-navbar__toggle svg {{ width: 16px; height: 16px; }}
+@media (max-width: 767px) {{
+  .ui-navbar__toggle {{ display: inline-flex; }}
+  .ui-navbar__wide {{ display: none !important; }}
+  .ui-navbar__items {{
+    display: none; position: absolute; left: 0; right: 0; top: 100%; overflow: visible;
+    flex-direction: column; align-items: stretch; gap: 2px;
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    background: var(--background); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+  }}
+  .ui-navbar[data-open] .ui-navbar__items {{ display: flex; }}
+  .ui-navbar__link {{ padding: var(--space-2) var(--space-3); }}
+}}
+@media (prefers-reduced-motion: reduce) {{ .ui-navbar {{ transition: none; }} }}
+
+/* ---------------------------------------------------------- dashboards ---- */
+/* A dashboard view: KPI strip, stacked panels on a shared gutter, an exponent/category strip,
+   event cards, a p-value table and a disclosure. Marks are drawn by the consumer (canvas or SVG);
+   these classes carry the frame, the type and the legend. Tier and measured/predicted styling
+   still apply inside them: see .ui-tier, .ui-measured, .ui-predicted. */
+.ui-kpis {{
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1px;
+  background: var(--border); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}}
+.ui-kpi {{ background: var(--surface); padding: var(--space-4) 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }}
+.ui-kpi__label {{
+  font: 500 var(--text-xs)/1.25 var(--font-mono); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--faint-foreground);
+}}
+.ui-kpi__value {{
+  font-family: var(--font-display); font-size: var(--text-hero); line-height: 1.05;
+  color: var(--foreground); text-transform: none; text-wrap: balance;
+}}
+.ui-kpi__value small {{ font-family: var(--font-primary); font-size: var(--text-sm); color: var(--faint-foreground); margin-left: var(--space-1); }}
+.ui-kpi__note {{ margin: 0; font-size: var(--text-sm); color: var(--muted-foreground); }}
+
+.ui-panels {{
+  --panel-gutter: 56px;
+  display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); overflow: hidden;
+}}
+.ui-panel {{ border-top: 1px solid var(--border); padding-top: var(--space-3); min-width: 0; }}
+.ui-panel:first-child {{ border-top: 0; }}
+.ui-panel__head {{
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3);
+  padding: 0 var(--space-4) var(--space-2) var(--panel-gutter);
+}}
+.ui-panel__title {{
+  margin: 0; font: 500 var(--text-xs)/1.25 var(--font-mono); letter-spacing: .12em;
+  text-transform: uppercase; color: var(--foreground);
+}}
+.ui-panel__sub {{ font-size: var(--text-sm); color: var(--faint-foreground); }}
+.ui-panel canvas, .ui-panel svg {{ display: block; width: 100%; }}
+.ui-panels__keys {{
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) 18px;
+  padding: 10px var(--space-4); border-top: 1px solid var(--border);
+  background: var(--surface-2); font-size: var(--text-sm); color: var(--muted-foreground);
+}}
+.ui-key {{ display: inline-flex; align-items: center; gap: 6px; }}
+.ui-key::before {{ content: ""; width: 18px; border-top: 2px solid var(--foreground); }}
+.ui-key[data-kind="dash"]::before {{ border-top-style: dashed; border-color: var(--faint-foreground); }}
+.ui-key[data-kind="fill"]::before {{ height: 10px; width: 14px; border: 1px solid var(--accent); background: var(--surface-2); }}
+
+.ui-strip {{
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--space-4) 18px 14px; display: flex; flex-direction: column; gap: var(--space-3);
+}}
+.ui-strip__legend {{
+  display: flex; flex-wrap: wrap; gap: 6px var(--space-4);
+  font: 500 var(--text-xs)/1.25 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted-foreground);
+}}
+.ui-strip__legend span {{ display: inline-flex; align-items: center; gap: 6px; }}
+.ui-strip__legend i {{
+  width: 12px; height: 12px; border-radius: 3px; display: inline-block;
+  border: 1px solid var(--border-strong); background: var(--swatch, var(--surface-2));
+}}
+.ui-strip__legend em {{ font-style: normal; color: var(--faint-foreground); }}
+.ui-strip__well {{ display: block; width: 100%; border-radius: var(--radius-xs); }}
+.ui-strip__now {{ margin: 0; color: var(--foreground); max-width: 90ch; }}
+
+.ui-events {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-3); }}
+.ui-event {{
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px var(--space-4); display: flex; flex-direction: column; gap: var(--space-2);
+  min-width: 0; margin: 0; font: inherit; color: inherit; text-align: left;
+}}
+button.ui-event {{ cursor: pointer; }}
+button.ui-event:hover {{ border-color: var(--foreground); }}
+.ui-event[aria-current], .ui-event[data-hit] {{ border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }}
+.ui-event__head {{ display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }}
+.ui-event__title {{ font-family: var(--font-display); font-size: var(--text-xl); line-height: 1.1; color: var(--foreground); text-transform: none; }}
+.ui-event__trace {{ display: block; width: 100%; height: 48px; color: var(--foreground); }}
+.ui-event__trace path {{ fill: none; stroke: currentColor; stroke-width: 1.2; vector-effect: non-scaling-stroke; }}
+.ui-event__trace .axis {{ stroke: var(--border-strong); vector-effect: non-scaling-stroke; }}
+.ui-event dl {{ display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0; font-size: var(--text-sm); }}
+.ui-event dt {{ color: var(--faint-foreground); }}
+.ui-event dd {{ margin: 0; text-align: right; color: var(--foreground); font-variant-numeric: tabular-nums; }}
+
+/* p-value cell: a rejected cell is outlined in the accent and keeps its number. */
+.ui-table .ui-pcell {{ font-family: var(--font-mono); text-align: center; font-variant-numeric: tabular-nums; }}
+.ui-table .ui-pcell[data-reject] {{ background: var(--surface-2); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--accent); }}
+
+details.ui-disclosure {{ border-top: 1px solid var(--border); padding-top: var(--space-2); max-width: 84ch; }}
+details.ui-disclosure > summary {{
+  cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: var(--space-2);
+  font: 500 var(--text-xs)/1.25 var(--font-mono); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--faint-foreground);
+}}
+details.ui-disclosure > summary::-webkit-details-marker {{ display: none; }}
+details.ui-disclosure > summary::before {{
+  content: "?"; display: inline-grid; place-items: center; width: 16px; height: 16px;
+  border: 1px solid var(--border-strong); border-radius: 50%;
+}}
+details.ui-disclosure[open] > summary::before {{ background: var(--accent); border-color: var(--accent); color: var(--background); }}
+details.ui-disclosure > summary:focus-visible {{ outline: 2px solid var(--ring); outline-offset: 2px; }}
+details.ui-disclosure > :not(summary) {{ margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--muted-foreground); }}
 
 .ui-tabs {{
   display: flex; gap: 2px; overflow-x: auto;
@@ -285,6 +456,12 @@ b, strong {{ font-weight: 400; color: var(--foreground); }}
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }}
 .ui-split {{ display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }}
 @media (max-width: 560px) {{ .ui-split {{ grid-template-columns: 1fr; }} }}
+/* Popover: a panel on the native [popover] element (or any element; it styles the panel only). */
+.ui-popover {{ width: min(26rem, 100%); box-sizing: border-box; margin: auto; padding: var(--space-4);
+  display: grid; gap: var(--space-4); background: var(--card); color: var(--foreground);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow); }}
+.ui-popover[popover]:not(:popover-open) {{ display: none; }}
+.ui-popover::backdrop {{ background: transparent; }}
 
 /* ------------------------------------------------------------ controls ---- */
 
@@ -301,6 +478,17 @@ b, strong {{ font-weight: 400; color: var(--foreground); }}
 .ui-btn--ghost {{ background: none; border-color: transparent; color: var(--muted-foreground); }}
 .ui-btn[aria-pressed="true"] {{ background: var(--accent); border-color: var(--accent);
   color: var(--background); }}
+
+/* Segmented control: joined pressed-state buttons, one choice of a few. Each button carries
+   aria-pressed; the group is role="group" with an accessible name. */
+.ui-segmented {{ display: inline-flex; flex-wrap: wrap; align-self: start;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }}
+.ui-segmented > .ui-btn {{ border: 0; border-radius: 0; min-height: 44px; background: var(--card);
+  display: inline-flex; align-items: center; gap: var(--space-2); }}
+.ui-segmented > .ui-btn + .ui-btn {{ border-left: 1px solid var(--border-strong); }}
+.ui-segmented > .ui-btn[aria-pressed="true"] {{ background: var(--accent); color: var(--background); }}
+.ui-segmented > .ui-btn[aria-disabled="true"], .ui-segmented > .ui-btn:disabled {{ color: var(--faint-foreground); cursor: not-allowed; }}
+.ui-segmented > .ui-btn:focus-visible {{ outline-offset: -2px; }}
 
 .ui-field {{ display: flex; flex-direction: column; gap: var(--space-1);
   font-size: var(--text-xs); color: var(--muted-foreground); min-width: 130px; flex: 1; }}
@@ -645,31 +833,21 @@ a {{ color: var(--accent); }}
 
 def render() -> str:
     return (BANNER
-            + "\n/* INSTRUMENT is the default as of 2026-08-19, at the operator's request that other\n"
-            + " * projects adopt the attend-to-send briefing look. Three type roles -- Instrument\n"
-            + " * Serif for headings, Inter for running text, uppercase IBM Plex Mono for labels --\n"
-            + " * and a cool bench palette with ONE saturated accent.\n"
+            + "\n/* ONE THEME: Polarize warm-dark (2026-11-24, at the operator's request: \"use the warm\n"
+            + " * dark theme only - no other themes\"). There is no light palette and no OS\n"
+            + " * colour-scheme switch; bare :root IS the theme. The light, slate-dark,\n"
+            + " * instrument and fieldguide themes were removed in the same release.\n"
             + " *\n"
-            + " * It is the first theme here with a real LIGHT AND DARK pair, so it follows the\n"
-            + " * three-state rule properly: bare :root is the full light palette; the media query\n"
-            + " * is guarded with :not([data-theme]) so an explicit stamp always beats the OS; and\n"
-            + " * both stamps re-declare the tokens so a toggle wins in either direction. The\n"
-            + " * un-stamped default-system state is the one most viewers are in and it is the one\n"
-            + " * most often got wrong.\n"
-            + " *\n"
-            + " * A PROJECT KEEPS ITS OLD LOOK BY PINNING A THEME EXPLICITLY -- data-theme=\"polarize\"\n"
-            + " * (the warm-dark 2026-08-04 default) or \"dark\" (the pre-Polarize slate). That is the\n"
-            + " * same opt-out tuning-forks used through the Polarize migration and it still works. */\n"
-            + ":root {\n" + _vars("instrument") + "\n  color-scheme: light;\n}\n\n"
-            + "@media (prefers-color-scheme: dark) {\n"
-            + "  :root:not([data-theme]) {\n" + _vars("instrument-dark", indent=4)
-            + "\n    color-scheme: dark;\n  }\n}\n\n"
-            + ":root[data-theme=\"instrument\"] {\n" + _vars("instrument") + "\n  color-scheme: light;\n}\n\n"
-            + ":root[data-theme=\"instrument-dark\"] {\n" + _vars("instrument-dark") + "\n  color-scheme: dark;\n}\n\n"
-            + "/* Previous defaults, kept as explicit opt-ins. */\n"
-            + ":root[data-theme=\"polarize\"] {\n" + _vars("polarize") + "\n  color-scheme: dark;\n}\n\n"
-            + ":root[data-theme=\"light\"] {\n" + _vars("light") + "\n  color-scheme: light;\n}\n\n"
-            + ":root[data-theme=\"dark\"] {\n" + _vars("dark") + "\n  color-scheme: dark;\n}\n"
+            + " * data-theme=\"polarize\" is still declared so a page or element that stamps it keeps\n"
+            + " * working. Any other stamp now matches no block and falls through to :root -- the same\n"
+            + " * warm-dark values. Type roles are unchanged: Instrument Serif for headings, Inter\n"
+            + " * for running text, uppercase IBM Plex Mono for labels. */\n"
+            + ":root,\n:root[data-theme=\"polarize\"],\n[data-theme=\"polarize\"] {\n" + _vars("polarize") + "\n  color-scheme: dark;\n}\n\n"
+            + "/* A theme stamped on an ELEMENT, not <html>, paints its own ground, so no light backdrop\n"
+            + " * shows through. Use it wherever the page does not own <html>: a Claude Design canvas\n"
+            + " * board (the canvas re-stamps <html> as plain light or dark), an embed, a widget. Put\n"
+            + " * the stamp on the outermost element you own. */\n"
+            + "[data-theme]:not(:root) {\n  background: var(--background);\n  color: var(--foreground);\n}\n"
             + _static())
 
 

@@ -48,9 +48,9 @@ def luminance(hex_):
 
 
 # EVERY theme carrying a palette, so a newly added one cannot slip past the contrast checks
-# unverified. `instrument` was added 2026-08-19 and the loops named three themes literally,
-# so it was skipped on the day it became the default.
-ALL_THEMES = ("polarize", "dark", "light", "instrument", "instrument-dark")
+# unverified. Since 2026-11-24 there is exactly one: polarize (warm dark), at the operator's
+# request. Read from tokens.json rather than listed, so a re-added theme is checked too.
+ALL_THEMES = tuple(TOKENS["color"])
 
 from build_css import _FAMILY_BORROW  # noqa: E402  -- single source of truth for palette borrowing
 
@@ -141,7 +141,7 @@ def check_contrast():
         # was never designed to meet would just mean re-stepping a validated set.
         low = [i for i, s in enumerate(TOKENS["series"][fam_mode], 1)
                if contrast(s, bg) < 3.0]
-        if mode in ("polarize", "dark"):
+        if fam_mode == "dark":
             ok(f"{mode}: every series colour clears 3:1 on the page", not low, str(low))
         else:
             ok("light: the sub-3:1 series slots are covered by a declared relief rule",
@@ -221,31 +221,21 @@ def check_css():
            "a projector and colour-blindness",
            "italic" in p.group(1) and "italic" not in m.group(1))
 
-    # INSTRUMENT is the bare :root default from 2026-08-19 -- verified by position (its block
-    # must be the first ":root {" in the file).
-    first_root = CSS.index(":root {")
+    # POLARIZE (warm dark) is the ONLY theme from 2026-11-24 -- verified by position (its block
+    # must be the first ":root" block in the file) and by absence (no light palette, no OS switch).
+    first_root = CSS.index(":root,")
     # To the END of the block, not a fixed character window -- the token list is ~850 chars and a
     # 400-char window silently missed `color-scheme` at the bottom of it.
     head = CSS[first_root:CSS.index("}", first_root)]
-    ok("instrument is declared first, as the bare :root default",
-       TOKENS["color"]["instrument"]["background"] in head)
-    ok("...and the bare :root carries the LIGHT palette, so an un-stamped page in a light OS "
-       "is not left on a dark ground", "color-scheme: light" in head)
-
-    # The three-state rule. Unlike every previous theme here, instrument has a real light/dark
-    # pair, so it must resolve correctly in all three viewer states -- and the un-stamped
-    # default-system state is the one most viewers are in and the one most often got wrong.
-    ok("instrument auto-switches to its dark half on prefers-color-scheme: dark",
-       "@media (prefers-color-scheme: dark)" in CSS
-       and TOKENS["color"]["instrument-dark"]["background"] in CSS)
-    media = CSS[CSS.index("@media (prefers-color-scheme: dark)"):]
-    ok("...guarded with :not([data-theme]) so an explicit stamp always beats the OS preference",
-       ":root:not([data-theme])" in media[:media.index("}")+200])
-    ok("...and both halves are reachable by explicit stamp, so a toggle wins in either direction",
-       '[data-theme="instrument"]' in CSS and '[data-theme="instrument-dark"]' in CSS)
-    ok("light and dark (the pre-2026-08-04 look) remain available as explicit "
-       "opt-ins in BOTH directions", '[data-theme="light"]' in CSS and '[data-theme="dark"]' in CSS)
-    ok("polarize remains reachable by name -- the opt-out a project uses to keep its old look",
+    ok("polarize is declared first, as the bare :root default",
+       TOKENS["color"]["polarize"]["background"] in head)
+    ok("...and the bare :root carries color-scheme: dark", "color-scheme: dark" in head)
+    ok("tokens.json holds exactly one colour theme, polarize (operator, 2026-11-24)",
+       list(TOKENS["color"]) == ["polarize"], str(list(TOKENS["color"])))
+    ok("there is no light palette anywhere in design.css", "color-scheme: light" not in CSS)
+    ok("...and no prefers-color-scheme switch, so the OS setting cannot pull a page off warm dark",
+       "prefers-color-scheme" not in CSS.split("*/", 1)[1])
+    ok("polarize remains reachable by name, so a page that stamps it keeps working",
        '[data-theme="polarize"]' in CSS)
     ok("reduced motion is honoured", "prefers-reduced-motion" in CSS)
     ok("focus is always visible", CSS.count(":focus-visible") >= 4)
@@ -260,8 +250,19 @@ def check_css():
     for cls in (".ui-card", ".ui-btn", ".ui-field", ".ui-table", ".ui-tier",
                 ".ui-marker", ".ui-tooltip", ".ui-drawer", ".ui-tabs", ".ui-rule",
                 ".ui-eyebrow", ".ui-icon", ".ui-waveform", ".ui-transport",
-                ".ui-region-marker", ".ui-spectrogram", ".ui-tag", ".ui-live-dot"):
+                ".ui-region-marker", ".ui-spectrogram", ".ui-tag", ".ui-live-dot",
+                ".ui-segmented", ".ui-popover"):
         ok(f"design.css defines {cls}", cls in CSS)
+
+
+def check_var_definitions() -> None:
+    """A var(--name) with no fallback must be defined somewhere in design.css. An undefined name
+    used bare is silently an unset colour (the --surface bug, 2026-11-19: .ui-readout cells went white)."""
+    bare = set(re.findall(r"var\((--[a-zA-Z0-9-]+)\)", CSS))
+    defined = set(re.findall(r"(--[a-zA-Z0-9-]+)\s*:", CSS))
+    missing = sorted(bare - defined)
+    ok("every var(--name) used without a fallback is defined in design.css", not missing,
+       ", ".join(missing))
 
 
 def check_js():
@@ -290,6 +291,17 @@ def check_js():
     ok("a missing tokens.json degrades instead of failing the app",
        "degrade, never fail to start" in JS.lower() or "console.warn('design" in JS)
     ok("series colours are exposed to charts", "export function seriesColors" in JS)
+    ok("design.js turns every bare range input into a knob (no range sliders)",
+       "export function knobs" in JS and "'ui-knob'" in JS and "controls.js" in JS and "\nknobs();" in JS)
+    css = (HERE / "design.css").read_text()
+    for th in TOKENS["color"]:
+        ok(f"the {th} theme also applies when stamped on an element, not only <html>",
+           f':root[data-theme="{th}"],\n[data-theme="{th}"] {{' in css)
+    ok("an element carrying a theme paints its own ground (no light backdrop through a dark theme)",
+       re.search(r"\[data-theme\]:not\(:root\)\s*\{\s*background:\s*var\(--background\);", css) is not None)
+    ds = json.loads((HERE / "claude-design-system" / "project" / "tokens.json").read_text())
+    ok("the Design System artifact lists only the warm-dark theme",
+       [t["id"] for t in ds["color"]["themes"]] == ["polarize"], str([t["id"] for t in ds["color"]["themes"]]))
     # tokens.json + the icon sprite -- both same-folder, both degrade on failure.
     ok("no network beyond the design folder itself",
        JS.count("fetch(") == 2 and "tokens.json" in JS and "polarize-icons.svg" in JS)
@@ -310,9 +322,19 @@ def check_type_rule():
     """
     t = TOKENS["type"]
 
+    # A theme may name its own sans (fieldguide: Geist); it must still be a sans, never the serif.
+    SANS_FACES = {"sans": "Inter", "geist": "Geist"}
     for theme, which in t["primaryByTheme"].items():
-        ok(f"theme '{theme}' uses a sans primary face", which == "sans",
+        ok(f"theme '{theme}' uses a sans primary face", which in SANS_FACES,
            f"got {which!r}")
+    ok("every alternative sans is a sans stack",
+       all(t[k].strip().startswith(f'"{v}"') and t[k].rstrip().endswith("sans-serif")
+           for k, v in SANS_FACES.items() if k != "sans"))
+    ok("an alternative sans ships one weight, so it can never be faux-bolded",
+       '"Geist";' in (HERE / "design.css").read_text() and "font-weight: 400;" in
+       (HERE / "design.css").read_text().split('font-family: "Geist";')[1][:200])
+    ok("the Geist face is self-hosted with its licence",
+       (HERE / "fonts" / "geist-400.woff2").exists() and (HERE / "fonts" / "GEIST-OFL.txt").exists())
 
     ok("the sans stack names Inter first", t["sans"].strip().startswith("Inter"))
     ok("the sans stack falls back to the system stack",
@@ -327,8 +349,8 @@ def check_type_rule():
     css = (HERE / "design.css").read_text()
     for block_ in css.split("--font-primary:")[1:]:
         decl = block_.split(";")[0]
-        ok("every --font-primary in the built CSS is the sans stack",
-           "Inter" in decl and "serif" not in decl.replace("sans-serif", ""),
+        ok("every --font-primary in the built CSS is a sans stack",
+           ("Inter" in decl or "Geist" in decl) and "serif" not in decl.replace("sans-serif", ""),
            decl.strip()[:60])
 
     # Fonts referenced by @font-face must exist on disk. This was stale: the
@@ -397,8 +419,8 @@ def check_shadcn() -> None:
 
     theme = (d / "theme.css").read_text()
     tokens = json.loads((Path(__file__).parent / "tokens.json").read_text())
-    brand = tokens["color"]["instrument"]["accent"]
-    surface2 = tokens["color"]["instrument"]["surface-2"]
+    brand = tokens["color"]["polarize"]["accent"]
+    surface2 = tokens["color"]["polarize"]["surface-2"]
 
     # THE collision. shadcn's --accent is a hover surface; ours is the brand teal. If these
     # ever become the same value, every hover row in a React project turns saturated teal.
@@ -539,18 +561,197 @@ def check_docs() -> None:
     ok("every code-window ink clears 4.5:1 on the panel and its bar (measured here)", bool(code) and not low, str(low))
 
 
-def check_cellfield() -> None:
-    """cellfield.js: decoration only, so it must stop for reduced motion and fetch nothing."""
-    path = HERE / "cellfield.js"
-    ok("cellfield.js exists", path.is_file())
+def check_filter() -> None:
+    """filter.js + the FILTERS section of publication.css: a filter panel for an index."""
+    path = HERE / "filter.js"
+    ok("filter.js exists", path.is_file())
     if not path.is_file():
         return
     js = path.read_text()
-    ok("cellfield.js defines <ui-cellfield>", "customElements.define('ui-cellfield'" in js)
-    ok("cellfield.js stops for prefers-reduced-motion", "prefers-reduced-motion: reduce" in js)
-    ok("cellfield.js fetches nothing", "fetch(" not in js)
-    ok("cellfield.js is hidden from assistive tech", "aria-hidden" in js)
-    ok("cellfield.js has a type declaration for React", (HERE / "cellfield.d.ts").is_file())
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", js, flags=re.S)
+    pub = (HERE / "publication.css").read_text()
+    ok("filter.js has a type declaration", (HERE / "filter.d.ts").is_file())
+    ok("filter.js exports its pure logic and the enhancer",
+       all(re.search(rf"export (function|const) {n}\b", js) for n in
+           ("emptyState", "matches", "visible", "facetCount", "isFiltered", "readQuery", "toQuery", "initFilter", "init")))
+    ok("filter.js fetches nothing and stores nothing",
+       not re.search(r"\bfetch\(|localStorage|sessionStorage|XMLHttpRequest", code))
+    ok("filter.js never uses requestAnimationFrame or setInterval",
+       "requestAnimationFrame" not in code and "setInterval" not in code)
+    ok("filter.js carries state in aria-pressed, not a class",
+       code.count("setAttribute('aria-pressed'") >= 5 and "is-active" not in code and "is-selected" not in code)
+    ok("filter.js writes text with textContent, never interpolating page text into innerHTML",
+       "innerHTML = `<span></span>${X}`" in code and code.count("innerHTML") == 1)
+    ok("filter.js names every removable chip for a screen reader", "Remove filter: " in code)
+    ok("filter.js is shipped and exported by the package",
+       '"filter.js"' in (HERE / "package.json").read_text() and '"./filter.js": "./filter.js"' in (HERE / "package.json").read_text())
+    react = (HERE / "src" / "components" / "filter.tsx").read_text()
+    ok("the React filter uses filter.js's logic rather than a second copy",
+       'from "../../filter.js"' in react and "facetCount(" in react and "function matches" not in react)
+    ok("every React filter control is a button with aria-pressed",
+       react.count("aria-pressed=") >= 5 and 'type="checkbox"' not in react)
+    for cls in (".ui-filter", ".ui-facet", ".ui-tier--toggle", ".ui-check", ".ui-histo", ".ui-seg", ".ui-chip",
+                ".ui-results__head", ".ui-results__empty", ".ui-shell--filter", ".ui-shell--single"):
+        ok(f"publication.css defines {cls}", re.search(re.escape(cls) + r"[\s,.:\[{]", pub) is not None)
+    block = pub[pub.index("FILTERS"):]
+    ok("a tier toggle names no tier colour (it inherits its family's)",
+       not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", block))
+    ok("every filter control shows a focus ring",
+       all(f"{c}:focus-visible" in block for c in (".ui-facet__btn", ".ui-tier--toggle", ".ui-check", ".ui-histo__btn", ".ui-seg__btn", ".ui-chip")))
+    ok("the stacked filter layout puts the controls above the results",
+       re.search(r'\.ui-shell--filter\s*\{\s*grid-template-areas:\s*"brand"\s*"side"\s*"main"', pub) is not None)
+
+
+def check_trajectory3d() -> None:
+    """trajectory3d.js: a data view on a canvas, so it takes its colour from tokens and fetches nothing."""
+    path = HERE / "trajectory3d.js"
+    ok("trajectory3d.js exists", path.is_file())
+    if not path.is_file():
+        return
+    js = path.read_text()
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", js, flags=re.S)
+    ok("trajectory3d.js exports mountTrajectory3D", "export function mountTrajectory3D(" in code)
+    for method in ("update", "setTime", "show", "resetView", "destroy"):
+        ok(f"trajectory3d.js handle has {method}()", re.search(rf"^    {method}\(", code, re.M) is not None)
+    ok("trajectory3d.js imports and fetches nothing", "fetch(" not in code and not re.search(r"^\s*import\b", code, re.M))
+    for token in ("--foreground", "--muted-foreground", "--series-1", "--series-4", "--font-mono"):
+        ok(f"trajectory3d.js reads {token}, which design.css defines", f"'{token}'" in code and f"{token}:" in CSS)
+    ok("trajectory3d.js names no tier colour (a series colour never impersonates a tier)",
+       not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", code))
+    ok("trajectory3d.js has an accessible name and takes the keyboard", "aria-label" in code and "keydown" in code)
+    ok("trajectory3d.js leaves a plain scroll to the page", "if (!e.ctrlKey && !e.metaKey) return" in code)
+    ok("trajectory3d.js redraws on a theme change and cleans up after itself",
+       "MutationObserver" in code and "mo.disconnect()" in code and "ro.disconnect()" in code)
+    ok("trajectory3d.js has a type declaration", (HERE / "trajectory3d.d.ts").is_file())
+    pkg = json.loads((HERE / "package.json").read_text())
+    ok("package.json ships and exports trajectory3d.js",
+       {"trajectory3d.js", "trajectory3d.d.ts"} <= set(pkg["files"]) and pkg["exports"].get("./trajectory3d.js") == "./trajectory3d.js")
+    ok("INTEGRATION.md documents trajectory3d.js", "trajectory3d.js" in (HERE / "INTEGRATION.md").read_text())
+
+
+def check_network3d() -> None:
+    """network3d.js: a token-driven, dependency-free spatial node-link view."""
+    path = HERE / "network3d.js"
+    ok("network3d.js exists", path.is_file())
+    if not path.is_file():
+        return
+    js = path.read_text()
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", js, flags=re.S)
+    ok("network3d.js exports mountNetwork3D", "export function mountNetwork3D(" in code)
+    for method in ("update", "resetView", "destroy"):
+        ok(f"network3d.js handle has {method}()", re.search(rf"^    {method}\(", code, re.M) is not None)
+    ok("network3d.js imports and fetches nothing", "fetch(" not in code and not re.search(r"^\s*import\b", code, re.M))
+    for token in ("--muted-foreground", "--series-", "--font-mono"):
+        ok(f"network3d.js reads {token}", f"'{token}" in code or f"`{token}" in code)
+    ok("network3d.js names no tier colour", not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", code))
+    ok("network3d.js has an accessible name and keyboard controls", "aria-label" in code and "keydown" in code)
+    ok("network3d.js leaves plain scrolling to the page by default", "wheelZoom: false" in code)
+    ok("network3d.js redraws on theme changes and cleans up", "MutationObserver" in code and "mo.disconnect()" in code and "ro.disconnect()" in code)
+    ok("network3d.js has a type declaration", (HERE / "network3d.d.ts").is_file())
+    pkg = json.loads((HERE / "package.json").read_text())
+    ok("package.json ships and exports network3d.js",
+       {"network3d.js", "network3d.d.ts"} <= set(pkg["files"]) and pkg["exports"].get("./network3d.js") == "./network3d.js")
+    ok("INTEGRATION.md documents network3d.js", "network3d.js" in (HERE / "INTEGRATION.md").read_text())
+
+
+def check_bandprominence() -> None:
+    """bandprominence.js: a live data view, so it takes colour from tokens, fetches nothing, and labels its limits."""
+    path = HERE / "bandprominence.js"
+    ok("bandprominence.js exists", path.is_file())
+    if not path.is_file():
+        return
+    js = path.read_text()
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", js, flags=re.S)
+    for name in ("mountBandProminence", "createBandProminence"):
+        ok(f"bandprominence.js exports {name}", f"export function {name}(" in code)
+    for method in ("push", "listenTo", "stopListening", "state", "update", "reset", "destroy"):
+        ok(f"bandprominence.js handle has {method}()", re.search(rf"^    {method}\(", code, re.M) is not None)
+    ok("bandprominence.js imports and fetches nothing", "fetch(" not in code and not re.search(r"^\s*import\b", code, re.M))
+    for token in ("--foreground", "--muted-foreground", "--font-mono"):
+        ok(f"bandprominence.js reads {token}, which design.css defines", f"'{token}'" in code and f"{token}:" in CSS)
+    ok("bandprominence.js colours bands from --series-1..5, which design.css defines",
+       "`--series-${i + 1}`" in code and all(f"--series-{k}:" in CSS for k in range(1, 6)))
+    ok("bandprominence.js names no tier colour", not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", code))
+    ok("bandprominence.js marks a band above Nyquist instead of drawing it as zero", "above Nyquist" in code and "0.45 * rate" in code)
+    ok("bandprominence.js follows <signal-panel>'s event", "'signal-samples'" in code and "e.detail.values" in code)
+    ok("bandprominence.js dims a stale readout rather than hiding it", "STALE_S" in code and "opacity" in code)
+    ok("bandprominence.js draws on a timer, not requestAnimationFrame", "setInterval(" in code and "requestAnimationFrame" not in code)
+    ok("bandprominence.js has a type declaration", (HERE / "bandprominence.d.ts").is_file())
+    ok("the React BandProminence wraps bandprominence.js rather than copying it",
+       'from "../../../bandprominence.js"' in (HERE / "src/science/signals/BandProminence.tsx").read_text())
+
+
+def check_controls() -> None:
+    """controls.css + controls.js: hardware-style controls. The inks keep their one job each,
+    a hard limit is drawn rather than applied silently, and no tier colour is borrowed."""
+    check_layer("controls.css")
+    css = (HERE / "controls.css").read_text() if (HERE / "controls.css").is_file() else ""
+    body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    ok("controls.css honours prefers-reduced-motion", "prefers-reduced-motion" in css)
+    ok("controls.css imported by the React theme", '@import "../controls.css";' in (HERE / "src" / "theme.css").read_text())
+    ok("controls.css names no tier colour (the epistemic palette is reserved; a limit is an end-stop)",
+       not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", body))
+    for ink in ("--clay", "--ochre", "--lichen-text"):
+        ok(f"controls.css reads {ink} with a fallback for themes that have no audio inks",
+           re.search(r"var\(" + ink + r",\s*var\(", body) is not None)
+    for cls in (".ui-control", ".ui-fader", ".ui-fader--ribbon", ".ui-fader--vertical", ".ui-fader__stop", ".ui-fader__mark",
+                ".ui-knob", ".ui-tag--linked", ".ui-delta", ".ui-sync", ".ui-glide", ".ui-meter", ".ui-strip",
+                ".ui-hazard", ".ui-hold", ".ui-timeline", ".ui-lane", ".ui-panner", ".ui-sheet", ".ui-tabbar", ".ui-night",
+                ".ui-gauge", ".ui-keyboard", ".ui-keylane"):
+        ok(f"controls.css defines {cls}", re.search(re.escape(cls) + r"[\s,.:\[{>]", body) is not None)
+    ok("every sync state carries a glyph as well as its word",
+       all(re.search(r'\.ui-sync\[data-state="' + st + r'"\]::before\s*\{\s*content:', body) for st in ("saved", "saving", "offline", "conflict")))
+    ok("the end-stops are always drawn in the foreground ink",
+       re.search(r"\.ui-fader__stop\s*\{[^}]*background:\s*var\(--foreground\)", body) is not None)
+    ok("the control label clears 4.5:1 (muted, not faint)",
+       re.search(r"\.ui-control__name\s*\{[^}]*color:\s*var\(--muted-foreground\)", body) is not None)
+
+    path = HERE / "controls.js"
+    ok("controls.js exists", path.is_file())
+    if not path.is_file():
+        return
+    js = path.read_text()
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", "", js, flags=re.S)
+    for name in ("toFrac", "fromFrac", "quantize", "snap", "fineGain", "formatValue", "parseEntry", "layoutScenes", "valueAt",
+                 "pathPoint", "pathSamples", "initControl", "initHold", "mountTimeline", "mountLane", "mountPanner",
+                 "isBlack", "noteName", "keyLayout", "spanLayout", "mountKeyboard", "mountKeyLane", "init"):
+        ok(f"controls.js exports {name}", re.search(rf"export (function|const) {name}\b", code) is not None)
+    ok("controls.js imports, fetches and stores nothing",
+       not re.search(r"^\s*import\b", code, re.M) and not re.search(r"\bfetch\(|localStorage|sessionStorage|XMLHttpRequest", code))
+    ok("controls.js never uses requestAnimationFrame or setInterval (the caller moves time)",
+       "requestAnimationFrame" not in code and "setInterval" not in code)
+    ok("controls.js writes page text with textContent, never innerHTML", "innerHTML" not in code)
+    ok("a disabled key names its reason", "unavailable:" in code)
+    ok("controls.js announces every detent with a bubbling ui-detent event",
+       "new CustomEvent('ui-detent', { bubbles: true" in code)
+    ok("controls.js keeps the native range input as the source of truth", "input[type=\"range\"]" in code and "aria-valuetext" in code)
+    ok("controls.js marks a control sitting on a hard limit", "data-at-limit" in code)
+    ok("controls.js names every timeline ending in words", all(w in code for w in ("met:", "timeout:", "no_data:", "open_loop:")))
+    ok("controls.js names no tier colour", not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", code))
+    ok("controls.js has a type declaration", (HERE / "controls.d.ts").is_file())
+    pkg = json.loads((HERE / "package.json").read_text())
+    ok("package.json ships and exports controls.css and controls.js",
+       {"controls.css", "controls.js", "controls.d.ts"} <= set(pkg["files"])
+       and pkg["exports"].get("./controls.js") == "./controls.js" and pkg["exports"].get("./controls.css") == "./controls.css")
+    ok("INTEGRATION.md documents controls.js and its ui-detent event",
+       all(w in (HERE / "INTEGRATION.md").read_text() for w in ("controls.js", "ui-detent")))
+    react = (HERE / "src" / "components" / "controls.tsx")
+    ok("the React controls wrap controls.js rather than copying it",
+       react.is_file() and 'from "../../controls.js"' in react.read_text() and "function snap" not in react.read_text())
+
+    # The React Polarize theme: clay is the brand colour, and it is legible on the ground.
+    theme = (HERE / "shadcn" / "theme.css").read_text()
+    pol = TOKENS["color"]["polarize"]
+    blk = theme[theme.find(':root[data-theme="polarize"]'):]
+    blk = blk[:blk.find("}")]
+    ok("the React theme has a Polarize block", bool(blk))
+    ok("...whose --primary is clay and --accent the hover surface",
+       f"--primary: {pol['accent']};" in blk and f"--accent: {pol['surface-2']};" in blk)
+    ok("...with the ground as the text on clay, at AA", f"--primary-foreground: {pol['background']};" in blk
+       and contrast(pol["accent"], pol["background"]) >= 4.5, f"{contrast(pol['accent'], pol['background']):.2f}:1")
+    system = (HERE / "shadcn" / "system.css").read_text()
+    ok("the React system layer defines Polarize's three audio inks",
+       ':root[data-theme="polarize"]' in system and all(f"--{k}:" in system for k in ("clay", "ochre", "lichen", "lichen-text")))
 
 
 def check_react_mirror() -> None:
@@ -649,11 +850,16 @@ def main() -> int:
     check_epistemic()
     check_type_rule()
     check_css()
+    check_var_definitions()
     check_js()
     check_shadcn()
     check_publication()
     check_landing()
-    check_cellfield()
+    check_trajectory3d()
+    check_network3d()
+    check_bandprominence()
+    check_filter()
+    check_controls()
     check_tissue_field()
     check_docs()
     check_react_mirror()

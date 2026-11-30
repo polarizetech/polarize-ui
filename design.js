@@ -376,9 +376,62 @@ export function tier(id) { return TIERS.get(String(id).toUpperCase()) || null; }
 /** Chart series colours, in fixed order. Never cycle past the end -- fold to
  *  "Other" or facet instead. */
 export function seriesColors() {
-  const dark = !matchMedia('(prefers-color-scheme: light)').matches
-    || document.documentElement.dataset.theme === 'dark';
-  return (TOKENS?.series?.[dark ? 'dark' : 'light']) || [];
+  // Warm dark is the only theme (2026-11-24), so the dark series is the only one drawn.
+  return (TOKENS?.series?.dark) || [];
+}
+
+/* ---------------------------------------------------------------- navbar -- */
+
+/** Wire a `.ui-navbar`: the menu toggle below the tablet breakpoint, and, with
+ *  `data-autohide`, hide-on-scroll-down / show-on-scroll-up. Runs on every
+ *  `.ui-navbar` at load; call it yourself for one added later. */
+export function initNavbar(nav) {
+  if (nav.__uiNavbar) return;
+  nav.__uiNavbar = true;
+  const toggle = nav.querySelector('.ui-navbar__toggle');
+  const items = nav.querySelector('.ui-navbar__items');
+  const setOpen = (o) => { nav.toggleAttribute('data-open', o); toggle?.setAttribute('aria-expanded', String(o)); };
+  toggle?.addEventListener('click', () => setOpen(!nav.hasAttribute('data-open')));
+  nav.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && nav.hasAttribute('data-open')) { setOpen(false); toggle?.focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!nav.contains(e.target)) setOpen(false); });
+  items?.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
+  matchMedia('(min-width: 768px)').addEventListener('change', (e) => { if (e.matches) setOpen(false); });
+  if (!nav.hasAttribute('data-autohide')) return;
+  let last = scrollY;
+  const show = () => nav.classList.remove('is-hidden');
+  nav.addEventListener('focusin', (e) => { if (e.target.matches(':focus-visible')) show(); });
+  addEventListener('scroll', () => {
+    const y = Math.max(0, scrollY), d = y - last;
+    if (y <= 8 || nav.hasAttribute('data-open') || nav.querySelector(':focus-visible')) { show(); last = y; }
+    else if (d > 6) { nav.classList.add('is-hidden'); last = y; }
+    else if (d < -6) { show(); last = y; }
+  }, { passive: true });
+}
+
+/* ---------------------------------------------------------- no range sliders -- */
+// A continuous value is set with a KNOB, never a range slider (2026-11-23, at the operator's
+// request). Any bare <input type="range"> on the page is wrapped in a .ui-knob and drawn by
+// controls.js, loaded from this folder. The input stays the source of truth (keyboard, screen
+// reader, form value). Without controls.js the input stays native and a warning is logged.
+export function knobs(root = document) {
+  const bare = [...root.querySelectorAll('input[type="range"]')].filter((i) => !i.closest('.ui-knob, .ui-fader'));
+  if (!bare.length) return;
+  if (!document.querySelector('link[href$="controls.css"]')) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet'; link.href = DESIGN_BASE + 'controls.css';
+    document.head.append(link);
+  }
+  bare.forEach((input) => {
+    const knob = document.createElement('span');
+    knob.className = 'ui-knob';
+    knob.setAttribute('data-ui-control', '');
+    input.replaceWith(knob);
+    knob.append(input);
+  });
+  import(DESIGN_BASE + 'controls.js').then((c) => c.init(root))
+    .catch(() => console.warn('design: controls.js unavailable; range inputs stay native'));
 }
 
 customElements.define('ui-tier', UiTier);
@@ -386,5 +439,7 @@ customElements.define('ui-note', UiNote);
 customElements.define('ui-docs', UiDocs);
 
 wireTooltips();
+document.querySelectorAll('.ui-navbar').forEach(initNavbar);
+knobs();
 await loadTokens();
 await loadIconSprite();

@@ -54,7 +54,24 @@
 > After a breaking release, check the consumers' daily `polarize-ui` workflow runs. A
 > failed run means that repo needs a migration commit. It is not something to retry.
 
-> ## ⭐ THE DEFAULT IS **INSTRUMENT** (2026-08-19)
+> ## ⭐ ONE THEME: **POLARIZE WARM DARK** (2026-11-24)
+>
+> Operator: *"Use the warm dark theme only - no other themes."* `tokens.json` `color` holds one
+> palette, `polarize`, and bare `:root` is it. The `light`, `dark` (slate), `instrument`,
+> `instrument-dark`, `fieldguide` and `fieldguide-dark` palettes were removed, with the
+> `prefers-color-scheme` switch, the Storybook theme toolbar and the docs-site theme toggle
+> (`DocsThemeToggle` renders nothing; `isDark()` is always true; both kept, deprecated, so imports
+> still compile). `data-theme="polarize"` still matches; any other stamp falls through to `:root`.
+> The React bridge emits one block for `:root, .dark, :root[data-theme="polarize"]`, and
+> `src/theme.css` makes Tailwind's `dark:` variant always apply. `dev_check.py` fails if a second
+> colour theme, a `color-scheme: light` or a `prefers-color-scheme` rule appears.
+>
+> **Not removed:** the `light` steps inside `epistemic.families`, `series` and `diverging`. They
+> are validated palette data (see "The palette" below), not a theme, and nothing renders them.
+> **The type triad below is unchanged**: Instrument Serif / Inter / IBM Plex Mono. Wherever the
+> text below says light, `instrument-dark`, three-state or "pin a theme", it is history.
+>
+> ## (history) THE DEFAULT WAS **INSTRUMENT** (2026-08-19 to 2026-11-24)
 >
 > Set at the operator's request after the `attend-to-send` briefing page: *"require other projects
 > to implement this design."* A project that links `design.css` and sets `<body class="ui">` gets
@@ -366,10 +383,55 @@ impersonates a series and a series colour never impersonates a tier.
 | `INTEGRATION.md` | **how to wire a project in** — read that one to do the work |
 | `fonts/` | self-hosted **Literata**, the OPTIONAL serif (`var(--font-serif)`); two `.woff2` files. The UI face is a system stack and needs no file. |
 | `icons/` | self-hosted Phosphor icon sprite (Polarize's icon set) |
+| `controls.css` + `controls.js` | hardware-style controls (knob, faders, timeline, lane, panner, strips, chips, sheet, tab bar, night view); see § Controls below |
 
 Edit `tokens.json`, never `design.css`. `dev_check.py` fails if they have drifted.
 
 ---
+
+## Controls (`controls.css` + `controls.js`, added 2026-10-20)
+
+Ported from a studio redesign for a sequence-building audio app (keyframes that glide and
+hold), generalised so nothing in it names that app. Everything here is a standard control: a
+knob, a fader, a ribbon, a panner, a DAW-style clip lane and automation lane.
+
+- **No range sliders (2026-11-23, the operator's rule).** A continuous value is a knob. `design.js`
+  wraps any bare `<input type="range">` in a `.ui-knob` and loads `controls.js` / `controls.css`
+  from its own folder, so a slider never shows. New work does not use the fader forms.
+- **No light backdrop in a dark theme (2026-11-23).** A theme stamp works on any element, not only
+  `<html>`, and an element carrying one paints its own ground. Where the page does not own
+  `<html>` (a Claude Design canvas board re-stamps it as plain light or dark; an embed; a widget),
+  put `data-theme` on the outermost element you own. The Design System artifact lists the warm-dark
+  theme first, because the canvas uses the first theme as its default.
+- **A fader or knob is a native `<input type="range">`.** The script draws it and adds fine
+  adjust, detents and numeric entry; without the script the input still works. Do not replace
+  the input with a div: keyboard and screen-reader support come from it.
+- **The three audio inks keep one job each**, as the Polarize section says: clay for the
+  value and the live thing, ochre for what a person placed or owns (their calibrated mark, a
+  value linked to it, a hand-drawn curve), lichen for machine state (saved, met, replaced).
+  `controls.css` reads them with fallbacks, so the controls still render in themes that have
+  none.
+- **A hard limit is an end-stop in the foreground ink, never a tier colour.** The first draft
+  of the studio drew limits and conflicts in `--refuted`; that colour means "a claim this
+  project does not make", and `dev_check.py` now fails the layer if it names any tier colour.
+- **Nothing animates by itself.** The views take `setTime` / `setPhase` from the caller's
+  clock. No `requestAnimationFrame` (it stops in a hidden tab, and these are apps people use
+  with the screen off) and no `setInterval`; the hold button's timeout is the only timer.
+- **`ui-detent` is the haptics hook.** iOS Safari has no `navigator.vibrate`; a native shell
+  listens for the event instead.
+- **The React Polarize theme** is new with this: `shadcn/build_shadcn.py` now emits a
+  `:root[data-theme="polarize"]` block (clay on `--primary`, 4.83:1 against the ground, checked)
+  and the audio inks in `system.css`. Stamp `<html class="dark" data-theme="polarize">`.
+- **The instrument names:** `.ui-gauge` and `.ui-keylane` are new because `.ui-meter` and `.ui-lane`
+  already mean the L/R level meter and the automation lane. The knob already existed (`.ui-knob`),
+  so the popover holds a normal knob. A span on a key lane is drawn in the human ink, never in a tier colour.
+- **Not built:** finger-drawing a curve on a lane (the lane draws `drawn` points but does not
+  capture them), a pulley that edits two lanes at once (the lane draws a `linked` curve; the
+  arithmetic linking them is the app's), and drag-to-dismiss on the sheet.
+- **Contrast notes, computed:** clay text on `surface-2` is 4.23:1, so clay is used for fills,
+  marks and large type, not small text on raised panels. `.ui-control__name` uses
+  `--muted-foreground` (4.79:1 on a card) rather than `.ui-label`'s `--faint-foreground`
+  (3.03:1), because the control labels are 10.5 px.
 
 ## Conventions this inherits
 

@@ -35,8 +35,13 @@ Source: `src/science/`. Every view is in the [live Storybook](https://polarizete
 |---|---|
 | `tokens.json` | The single source of truth: colour, type, spacing, the tier ladder, a colour-blind-validated categorical palette and a one-hue sequential ramp. |
 | `design.css` + `design.js` | The zero-build form, generated from the tokens: link it and set `<body class="ui">`. Custom elements: `<ui-tier>`, `<ui-note>`, `<ui-docs>`. |
+| Navbar | `.ui-navbar` (React `Navbar`): a 44px sticky bar that slides away while scrolling down and returns on scroll up (`data-autohide`). Below 768px the items fold into a menu and `.ui-navbar__wide` content is hidden. |
+| Dashboard frames | `.ui-kpis`, `.ui-panels` (stacked panels on one gutter), `.ui-strip` (category strip with legend), `.ui-events` (event cards), `.ui-pcell` (p-value cell), `.ui-disclosure`. The frame and type only; marks are drawn by the caller. React versions in `components/dashboard`. |
 | `publication.css` | Layouts for a research blog: sidebar shell, post list, article, prose, source cards, citations, claims, references, pager, footer. React versions render the same classes. |
-| `landing.css` + `cellfield.js` | A lab's front door: top bar, hero, section heads, process steps, project features, repository cards, a changelog feed, article and story cards, archival plates, the principle block and the site footer. `<ui-cellfield>` draws the animated speck field behind a page (WebGL, stops for reduced motion). React: `src/components/landing.tsx` and `CellField`. |
+| `landing.css` | A lab's front door: top bar, hero, section heads, process steps, project features, repository cards, a changelog feed, article and story cards, archival plates, the principle block and the site footer. React: `src/components/landing.tsx`. |
+| `trajectory3d.js` | A path through three dimensions with a marker at the current time, on a plain canvas: `mountTrajectory3D(host, options)`. Drag to turn, pinch to zoom. No dependencies; colour from the tokens. See [`INTEGRATION.md`](INTEGRATION.md) § 5. |
+| `network3d.js` | An interactive 3-D node-link network on a plain canvas: `mountNetwork3D(host, options)`. The caller supplies geometry and visual state; the component supplies projection, orbit, zoom and depth sorting. |
+| `controls.css` + `controls.js` | Hardware-style controls for audio and instrument interfaces: a knob and a detented fader (horizontal, vertical, bipolar ribbon) over a native range input, with fine adjust, detents, numeric entry and drawn hard limits; a scene timeline, an automation lane and a polar panner (SVG); channel strips, meters, a glide readout, linked-value, delta and sync-state chips, hold-to-confirm, an on/off toggle, a bottom sheet, a tab bar and a night view; a segmented control and popover (`design.css`), a gauge, an on-screen keyboard with greyed keys and their reasons, and a key lane. Every detent fires a `ui-detent` event for haptics. React: `src/components/controls.tsx`. See [`INTEGRATION.md`](INTEGRATION.md) § 6. |
 | `docs.css` + `docs.js` | A documentation site for a library or tool: top bar with ⌘K search, left nav and "on this page" column, an always-dark code window, the example panel (one real call with its code, input and output plots), an API reference entry, package and dataset cards, callouts and chips. `docs.js` wires it through `data-ui-*` attributes and exports `renderPlot` / `highlight`. React: `src/components/docs.tsx`. How to build one for an existing repository: **[`DOCS-SITES.md`](DOCS-SITES.md)**. |
 | `specimens.css` | Field-guide style illustrations drawn in theme colours ([`SPECIMEN-ICONS.md`](SPECIMEN-ICONS.md)). |
 | `src/components/` | shadcn/ui components restyled to the type rules, typography (`Display`, `Eyebrow`, `Standfirst`), the publication layouts and `Specimen`. |
@@ -69,7 +74,8 @@ import { Heatmap, NullDistribution, LineChart, Tier, Button } from "@polarizetec
 - The package ships TypeScript source and your bundler compiles it; there is no build step
   here. It is type-checked with `noUnusedLocals`/`noUnusedParameters` on, so it compiles
   under strict app settings.
-- Dark mode is a `.dark` class on `<html>`.
+- There is one theme, Polarize warm dark. No `.dark` class or `data-theme` stamp is needed,
+  and Tailwind's `dark:` variants always apply.
 - Importing from `/react` also loads the self-hosted fonts.
 
 ### In a plain HTML page
@@ -147,8 +153,7 @@ Edit `tokens.json`, never `design.css`; regenerate with `python3 build_css.py` a
 resolve against the consuming app's alias, and `dev_check.py` rejects it. The shadcn CLI writes
 `@/` imports, so rewrite them after `npx shadcn add`.
 
-The Storybook's own interface follows the viewer's light or dark setting, and so does its
-**Theme** toolbar button. The MCP add-on (`@storybook/addon-mcp`) lets coding agents find the
+The Storybook, its own interface included, is warm dark only. The MCP add-on (`@storybook/addon-mcp`) lets coding agents find the
 components and their stories.
 
 ### Where it is used

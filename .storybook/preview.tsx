@@ -5,27 +5,9 @@ import { TooltipProvider } from "../src/components/ui/tooltip";
 import { DocsProvider } from "../src/science/evidence/docs";
 
 const preview: Preview = {
-  globalTypes: {
-    theme: {
-      description: "Light / dark",
-      toolbar: {
-        title: "Theme",
-        icon: "mirror",
-        items: [
-          { value: "auto", title: "follow OS" },
-          { value: "light", title: "light" },
-          { value: "dark", title: "dark" },
-        ],
-        dynamicTitle: true,
-      },
-    },
-  },
-  initialGlobals: { theme: "auto" },
+  // One theme: Polarize warm dark (2026-11-24). No toolbar switch, nothing follows the OS.
   decorators: [
-    (Story, ctx) => {
-      const t = ctx.globals.theme;
-      const dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      document.documentElement.classList.toggle("dark", dark);
+    (Story) => {
       return (
         <TooltipProvider>
           <DocsProvider>
@@ -45,7 +27,7 @@ const preview: Preview = {
         order: [
           "Introduction",
           "Science", ["Charts", "Signals", "Statistics", "Evidence"],
-          "General UI", ["Foundations", "Components", "Layouts", "Landing", "Docs", "Illustrations"],
+          "General UI", ["Foundations", "Components", "Controls", "Layouts", "Landing", "Docs", "Illustrations"],
         ],
       },
     },

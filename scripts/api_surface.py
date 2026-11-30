@@ -24,7 +24,7 @@ from io import BytesIO
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css",
+CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css", "controls.css",
                "shadcn/theme.css", "shadcn/system.css", "shadcn/tier.css", "src/theme.css"]
 NOTE_KEYS = re.compile(r"(^|_)note$|^palette_provenance$|^why_not_a_component_library$")
 
@@ -87,10 +87,25 @@ def surface(root: Path) -> set[str]:
     tokens = root / "tokens.json"
     if tokens.is_file():
         out |= {f"token:{k}" for k in _token_keys(json.loads(tokens.read_text()))}
-    for name in ("design.js", "cellfield.js"):
+    for name in ("design.js",):
         js = root / name
         if js.is_file():
             out |= {f"element:{e}" for e in re.findall(r"customElements\.define\('([a-z-]+)'", js.read_text())}
+    t3d = root / "trajectory3d.js"
+    if t3d.is_file():  # a mount function and its handle; both are public
+        src = t3d.read_text()
+        out |= {f"trajectory3djs:{n}" for n in re.findall(r"^export (?:const|function) (\w+)", src, re.M)}
+        out |= {f"trajectory3djs:handle.{n}" for n in re.findall(r"^    (\w+)\([^)]*\) \{", "\n".join(re.findall(r"^  return \{\n(.*?)^  \};", src, re.M | re.S)), re.M)}
+    n3d = root / "network3d.js"
+    if n3d.is_file():
+        src = n3d.read_text()
+        out |= {f"network3djs:{n}" for n in re.findall(r"^export (?:const|function) (\w+)", src, re.M)}
+        out |= {f"network3djs:handle.{n}" for n in re.findall(r"^    (\w+)\([^)]*\) \{", src[src.rindex("return {"):], re.M)}
+    ctl = root / "controls.js"
+    if ctl.is_file():  # pure functions, enhancers and mount functions; all public
+        src = ctl.read_text()
+        out |= {f"controlsjs:{n}" for n in re.findall(r"^export (?:const|function) (\w+)", src, re.M)}
+        out |= {f"attr:{a}" for a in re.findall(r"\[(data-ui-[a-z-]+)\]", src)}
     docs_js = root / "docs.js"
     if docs_js.is_file():  # docs.js is driven by data attributes and exports; both are public
         src = docs_js.read_text()
