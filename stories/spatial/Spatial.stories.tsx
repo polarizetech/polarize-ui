@@ -15,10 +15,10 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          "Polarize UI in 3-D, for headsets and Cardboard: panes on an arc around you, a dock and menu that trail the " +
-          "head, components that lift toward the eye, and graphs that are objects you can turn, flip and pull out, even " +
-          "when the data is 1-D or 2-D. Drawn with CSS 3-D transforms; a pointer stands in for head tracking. Depths, " +
-          "lags and spacings are TASTE. Tier badges sit on frames that never rotate.",
+          "Polarize UI in 3-D, for headsets and Cardboard: panes held fixed at the centre of view (switching fades; nothing slides or turns), " +
+          "a dock and menu that trail the head, components that lift toward the eye, and graphs that are objects you can turn, flip and pull out, " +
+          "even when the data is 1-D or 2-D. Drawn with CSS 3-D transforms; a pointer stands in for head tracking. arrangement=\"arc\" restores " +
+          "the earlier arc of panes around you. Depths, lags and spacings are TASTE. Tier badges sit on frames that never rotate.",
       },
     },
   },
@@ -64,6 +64,11 @@ const PANES = [
 export const Space: StoryObj = {
   name: "Space: panes, dock, swipe",
   render: () => <SpatialSpace panes={PANES} />,
+}
+
+export const SpaceArc: StoryObj = {
+  name: "Space: arc (legacy)",
+  render: () => <SpatialSpace panes={PANES} arrangement="arc" />,
 }
 
 export const LineGraph: StoryObj = {
