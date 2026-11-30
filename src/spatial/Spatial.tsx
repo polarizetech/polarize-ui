@@ -61,7 +61,12 @@ export type SpatialPaneSpec = { id: string; title: string; tier?: TierId; body: 
 export type SpatialSpaceProps = {
   panes: SpatialPaneSpec[]
   height?: number
+  /** "fixed" (default): the current pane stays centred on screen and never turns, tilts or moves with the head; switching
+   *  panes fades, nothing slides. "arc": the earlier layout, panes on an arc around you that turns with the head. */
+  arrangement?: "fixed" | "arc"
+  /** Only used with arrangement="arc". */
   arcDeg?: number
+  /** Only used with arrangement="arc". */
   radius?: number
   /** 0..1: how far the dock and menu close on the head each frame. */
   followLag?: number
@@ -69,9 +74,8 @@ export type SpatialSpaceProps = {
   headRange?: number
 }
 
-/** Panes on an arc around you. Swipe (drag the space) or use the dock to bring the next pane in from the side; the dock
- *  and the Spaces menu trail the head. */
-export function SpatialSpace({ panes, height = 680, arcDeg = SPATIAL.arcDeg, radius = SPATIAL.radius, followLag = SPATIAL.followLag, headRange = SPATIAL.headRange }: SpatialSpaceProps) {
+/** Panes held fixed at the centre of view (or, with arrangement="arc", on an arc around you). Swipe (drag the space), the arrow keys or the dock switch panes; the dock and the Spaces menu trail the head. */
+export function SpatialSpace({ panes, height = 680, arrangement = "fixed", arcDeg = SPATIAL.arcDeg, radius = SPATIAL.radius, followLag = SPATIAL.followLag, headRange = SPATIAL.headRange }: SpatialSpaceProps) {
   const [idx, setIdx] = React.useState(0)
   const [drag, setDrag] = React.useState(0)
   const [menu, setMenu] = React.useState(false)
@@ -102,13 +106,15 @@ export function SpatialSpace({ panes, height = 680, arcDeg = SPATIAL.arcDeg, rad
       s.pos += (L.target - s.pos) * k(0.14)
       s.menuT += ((L.menu ? 1 : 0) - s.menuT) * k(0.16)
       if (world.current) world.current.style.transform = `translateZ(${SPATIAL.perspective}px) rotateX(${-s.pitch}deg) rotateY(${s.yaw}deg)`
-      paneEls.current.forEach((el, i) => {
-        if (!el) return
-        const off = i - s.pos
-        el.style.transform = `translate(-50%, -50%) ${aim(s.anchor + off * arcDeg, 0, radius)}`
-        el.style.opacity = String(Math.max(0, 1 - Math.max(0, Math.abs(off) - 0.4) * 0.45))
-        el.style.visibility = Math.abs(off) > 2.2 ? "hidden" : "visible"
-      })
+      if (arrangement === "arc") {
+        paneEls.current.forEach((el, i) => {
+          if (!el) return
+          const off = i - s.pos
+          el.style.transform = `translate(-50%, -50%) ${aim(s.anchor + off * arcDeg, 0, radius)}`
+          el.style.opacity = String(Math.max(0, 1 - Math.max(0, Math.abs(off) - 0.4) * 0.45))
+          el.style.visibility = Math.abs(off) > 2.2 ? "hidden" : "visible"
+        })
+      }
       if (dock.current) dock.current.style.transform = `translate(-50%, -50%) ${aim(s.dockYaw, s.dockPitch + SPATIAL.dockDrop, SPATIAL.dockDistance)}`
       if (spaces.current) {
         spaces.current.style.transform = `translate(-50%, -50%) ${aim(s.dockYaw - 30 - (1 - s.menuT) * 40, s.dockPitch, 820)}`
@@ -118,7 +124,7 @@ export function SpatialSpace({ panes, height = 680, arcDeg = SPATIAL.arcDeg, rad
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [arcDeg, radius, followLag])
+  }, [arcDeg, radius, followLag, arrangement])
 
   const grab = (e: React.PointerEvent) => !!(e.target as HTMLElement).closest?.("button, input, [data-spatial-grab], [role=slider]")
   const onPointerDown = (e: React.PointerEvent) => {
@@ -148,8 +154,21 @@ export function SpatialSpace({ panes, height = 680, arcDeg = SPATIAL.arcDeg, rad
     <div ref={view} tabIndex={0} aria-roledescription="spatial space" aria-label={`${panes[idx]?.title ?? ""}, pane ${idx + 1} of ${panes.length}`}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown}
       style={{ position: "relative", height, overflow: "hidden", perspective: SPATIAL.perspective, background: "var(--background)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", touchAction: "none", cursor: down.current ? "grabbing" : "grab", outline: "none" }}>
+      {arrangement === "fixed" && (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", ...s3d }}>
+          {panes.map((p, i) => (
+            <div key={p.id} aria-hidden={i !== idx} style={{
+              position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", ...s3d,
+              opacity: i === idx ? 1 : 0, visibility: i === idx ? "visible" : "hidden", pointerEvents: i === idx ? "auto" : "none",
+              transition: reduce ? "none" : "opacity var(--motion-fast) var(--motion-ease), visibility var(--motion-fast) var(--motion-ease)",
+            }}>
+              <SpatialPane title={p.title} tier={p.tier}>{p.body}</SpatialPane>
+            </div>
+          ))}
+        </div>
+      )}
       <div ref={world} style={{ position: "absolute", left: "50%", top: "50%", width: 0, height: 0, ...s3d }}>
-        {panes.map((p, i) => (
+        {arrangement === "arc" && panes.map((p, i) => (
           <div key={p.id} ref={(el) => { paneEls.current[i] = el }} aria-hidden={i !== idx} style={{ position: "absolute", left: 0, top: 0, ...s3d }}>
             <SpatialPane title={p.title} tier={p.tier}>{p.body}</SpatialPane>
           </div>
