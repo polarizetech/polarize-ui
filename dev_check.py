@@ -654,6 +654,18 @@ def check_network3d() -> None:
     ok("INTEGRATION.md documents network3d.js", "network3d.js" in (HERE / "INTEGRATION.md").read_text())
 
 
+def check_stochastic() -> None:
+    """The drift-diffusion estimator is tested against the bistable model it is drawn with (scope/drift-diffusion.md)."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        print("SKIP (LOUD): node not found, so tests/kramers-moyal.test.ts did NOT run. This is not a pass.")
+        return
+    r = subprocess.run([node, "--test", str(HERE / "tests" / "kramers-moyal.test.ts")], capture_output=True, text=True)
+    ok("drift-diffusion: estimator tests pass", r.returncode == 0, (r.stdout + r.stderr).strip()[-400:])
+
+
 def check_bandprominence() -> None:
     """bandprominence.js: a live data view, so it takes colour from tokens, fetches nothing, and labels its limits."""
     path = HERE / "bandprominence.js"
@@ -858,6 +870,7 @@ def main() -> int:
     check_trajectory3d()
     check_network3d()
     check_bandprominence()
+    check_stochastic()
     check_filter()
     check_controls()
     check_tissue_field()

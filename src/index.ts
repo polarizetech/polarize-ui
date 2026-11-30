@@ -24,6 +24,8 @@ export { TissueField, type TissueFieldProps } from "./science/space/TissueField"
 export * from "./science/stats/NullDistribution"
 export { linearFit, tQuantile, tTwoSidedP, type LinearFit, type Pair } from "./science/stats/regression"
 export { computeComodulogram, modulationIndex, type Comodulogram as ComodulogramResult, type ComodulogramInput } from "./science/stats/pac"
+export { kramersMoyal, histogramPotential, equilibriumPotential, type KramersMoyal } from "./science/stats/kramersMoyal"
+export { DriftDiffusion, type DriftDiffusionProps } from "./science/stats/DriftDiffusion"
 // Evidence: how sure a value is, said so it cannot be hidden
 export * from "./science/evidence/tier"
 export * from "./science/evidence/value"
