@@ -342,6 +342,20 @@ export const KeyLanes: StoryObj = {
   ),
 }
 
+export const KnobSizes: StoryObj = {
+  name: "Knob sizes",
+  render: () => {
+    const [v, setV] = React.useState(0.5)
+    return (
+      <div style={{ display: "flex", alignItems: "flex-end", gap: "var(--space-5)", flexWrap: "wrap" }}>
+        {(["xs", "sm", "md", "lg"] as const).map((s) => (
+          <Knob key={s} size={s} label={s} value={v} min={0} max={1} step={0.01} onChange={setV} />
+        ))}
+      </div>
+    )
+  },
+}
+
 export const PlayKnobStory: StoryObj = {
   name: "Play knob",
   render: () => {

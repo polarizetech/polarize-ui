@@ -137,7 +137,7 @@ export function Fader({ orientation = "horizontal", variant = "default", ...p }:
 }
 
 /** A knob. Drag up to raise it; move the finger sideways, away from the knob, for fine steps. */
-export function Knob({ size = "md", ...p }: RangeProps & { size?: "sm" | "md" | "lg" }) {
+export function Knob({ size = "md", ...p }: RangeProps & { size?: "xs" | "sm" | "md" | "lg" }) {
   const el = React.useRef<HTMLDivElement>(null)
   const auto = React.useId()
   const id = p.id ?? auto
@@ -147,7 +147,7 @@ export function Knob({ size = "md", ...p }: RangeProps & { size?: "sm" | "md" | 
       <div
         ref={el}
         key={`${p.min}:${p.max}:${p.scale}`}
-        className={cn("ui-knob", size === "sm" && "ui-knob--sm", size === "lg" && "ui-knob--lg")}
+        className={cn("ui-knob", size === "xs" && "ui-knob--xs", size === "sm" && "ui-knob--sm", size === "lg" && "ui-knob--lg")}
         aria-disabled={p.disabled || undefined}
       >
         <input id={id} type="range" min={p.min} max={p.max} step={p.step || "any"} defaultValue={p.value} disabled={p.disabled} />
@@ -161,7 +161,7 @@ export function PlayKnob({ label, playing, onChange, size = "md", disabled, clas
   label: string
   playing: boolean
   onChange: (playing: boolean) => void
-  size?: "sm" | "md" | "lg"
+  size?: "xs" | "sm" | "md" | "lg"
   disabled?: boolean
   className?: string
 }) {
