@@ -11,6 +11,7 @@
 import { validateField, groupMeans, CELL_KIND_NAME } from './src/format.mjs'
 import { readRamp, tokenRgb } from './src/ramp.mjs'
 import { TissueVolume } from './src/volume.js'
+import { initControl } from '../controls.js'
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const fmt = (x, d = 3) => (Number.isFinite(x) ? Number(x.toPrecision(d)).toString() : 'n/a')
@@ -25,8 +26,7 @@ tissue-field .tf-stage canvas { position: absolute; inset: 0; width: 100%; heigh
 tissue-field .tf-hover { position: absolute; left: var(--space-3); bottom: var(--space-3); max-width: 70%; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); pointer-events: none; }
 tissue-field .tf-axes { position: absolute; right: var(--space-3); top: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted-foreground); text-align: right; pointer-events: none; }
 tissue-field .tf-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin: var(--space-3) 0; }
-tissue-field .tf-controls input[type=range] { accent-color: var(--accent); }
-tissue-field .tf-scrub { flex: 1 1 14rem; min-width: 10rem; }
+tissue-field .tf-controls .ui-knob { display: inline-block; vertical-align: middle; }
 tissue-field .tf-time { font-family: var(--font-mono); font-size: var(--text-sm); min-width: 11ch; }
 tissue-field .tf-legend { display: flex; align-items: center; gap: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted-foreground); margin: var(--space-3) 0; }
 tissue-field .tf-ramp { flex: 0 1 18rem; height: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -91,7 +91,7 @@ export class TissueField extends HTMLElement {
         <button class="ui-btn ui-btn--primary" data-act="play" type="button">Play</button>
         <button class="ui-btn" data-act="restart" type="button">Restart</button>
         <label class="ui-field"><span class="ui-label">Speed</span><select data-act="speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
-        <input class="tf-scrub" type="range" min="0" max="${f.frames.n - 1}" step="1" value="0" data-act="scrub" aria-label="Time">
+        <label class="ui-field"><span class="ui-label">Time</span><span class="ui-knob" data-ui-control><input type="range" min="0" max="${f.frames.n - 1}" step="1" value="0" data-act="scrub" aria-label="Time"></span></label>
         <span class="tf-time" data-role="time"></span>
       </div>
       <div class="tf-controls">
@@ -103,8 +103,8 @@ export class TissueField extends HTMLElement {
         ${f.context ? '<button class="ui-btn" data-act="context" aria-pressed="true" type="button">Cortex surface</button>' : ''}
         ${f.context && f.context.some((m) => m.region) ? '<button class="ui-btn" data-act="regions" aria-pressed="false" type="button">Regions</button>' : ''}
         ${f.context && f.context.some((m) => m.role === 'outline') ? '<button class="ui-btn" data-act="outline" aria-pressed="false" type="button">Hemisphere outline</button>' : ''}
-        <label class="ui-field"><span class="ui-label">Opacity</span><input type="range" min="1" max="16" step="0.5" value="6" data-act="opacity"></label>
-        <label class="ui-field"><span class="ui-label">Hide below</span><input type="range" min="0" max="0.6" step="0.01" value="0.02" data-act="cut"></label>
+        <label class="ui-field"><span class="ui-label">Opacity</span><span class="ui-knob" data-ui-control><input type="range" min="1" max="16" step="0.5" value="6" data-act="opacity"></span></label>
+        <label class="ui-field"><span class="ui-label">Hide below</span><span class="ui-knob" data-ui-control><input type="range" min="0" max="0.6" step="0.01" value="0.02" data-act="cut"></span></label>
       </div>
       <div class="tf-legend"><span data-role="lo"></span><span class="tf-ramp" data-role="ramp"></span><span data-role="hi"></span><span data-role="units"></span></div>
       <p class="ui-label">Group means over time</p>
@@ -189,6 +189,8 @@ export class TissueField extends HTMLElement {
   /* ---------------------------------------------------------------- wiring */
 
   _wire() {
+    this._knobs = [...this.querySelectorAll('.ui-knob')].map((k) => initControl(k))
+    this._scrubKnob = initControl(this.querySelector('[data-act=scrub]').closest('.ui-knob'))
     const on = (sel, ev, fn) => this.querySelector(sel).addEventListener(ev, fn)
     on('[data-act=play]', 'click', () => (this._playing ? this.pause() : this.play()))
     on('[data-act=restart]', 'click', () => { this.seekFrame(0) })
@@ -281,6 +283,7 @@ export class TissueField extends HTMLElement {
     const f = this._field, r = f.report, k = this.vol.frameIndex, d = this.vol.disclosure()
     this.querySelector('[data-role=time]').textContent = `${fmt((k * f.frames.dt_ms) / 1000, 4)} s`
     this.querySelector('[data-act=scrub]').value = k
+    this._scrubKnob?.set(k)
     const ood = r.outOfDomain.below + r.outOfDomain.above
     const cell = (a, b, small) => `<div><dt>${a}</dt><dd>${b}${small ? `<small>${small}</small>` : ''}</dd></div>`
     this.querySelector('[data-role=readout]').innerHTML = [
