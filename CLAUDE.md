@@ -241,6 +241,8 @@ safety-critical.
 
 > **A label may never be hidden. Its explanation must be.**
 
+One exception: the EXPLORATORY tier badge goes only on a published page, or where the owner asks for it. An internal tool shows no exploratory badge (owner, 2026-12-16: "Anything internal does not need to have any tags or UI unless it's requested"). Every other tier badge follows the rule as written.
+
 These projects are full of tiers, caveats, provenance, scopes, and sentences like
 *"MODELLED, chosen by ear, not measured"*. All of it is load-bearing. None of it
 belongs in the middle of a control panel.
