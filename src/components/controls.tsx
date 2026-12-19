@@ -387,8 +387,10 @@ export function HoldButton({ on, onChange, ms, children, className, label }: {
 }
 
 /** An on/off switch. State is aria-pressed on a real button; `children` is its label. */
-export function Toggle({ on, onChange, children, className, disabled }: {
+export function Toggle({ on, onChange, children, className, disabled, "aria-label": ariaLabel }: {
   on: boolean; onChange: (on: boolean) => void; children?: React.ReactNode; className?: string; disabled?: boolean
+  /** Names the switch when it has no visible `children` label. */
+  "aria-label"?: string
 }) {
   const el = React.useRef<HTMLButtonElement>(null)
   const cb = useLatest(onChange)
@@ -399,10 +401,145 @@ export function Toggle({ on, onChange, children, className, disabled }: {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { h.current?.set(on) }, [on])
   return (
-    <button ref={el} type="button" className={cn("ui-toggle", className)} aria-pressed={on} disabled={disabled}>
+    <button ref={el} type="button" className={cn("ui-toggle", className)} aria-pressed={on} disabled={disabled} aria-label={ariaLabel}>
       <span className="ui-toggle__track" aria-hidden="true"><span className="ui-toggle__thumb" /></span>
       {children != null && <span className="ui-toggle__label">{children}</span>}
     </button>
+  )
+}
+
+/* ---------- Settings dock and menu ---------- */
+
+const DOCK_ICONS = {
+  play: <path d="M7 4.5l12 7.5-12 7.5z" fill="currentColor" stroke="none" />,
+  stop: <rect x="6" y="6" width="12" height="12" fill="currentColor" stroke="none" />,
+  sound: <><path d="M4 9.5h3l5-4v13l-5-4H4z" /><path d="M15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11" /></>,
+  muted: <><path d="M4 9.5h3l5-4v13l-5-4H4z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></>,
+  settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></>,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+}
+
+/** An icon for the settings dock: a 20px stroke SVG, hidden from assistive tech (the button carries the name). */
+export function DockIcon({ name }: { name: "play" | "stop" | "sound" | "muted" | "settings" | "close" }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {DOCK_ICONS[name]}
+    </svg>
+  )
+}
+
+/** A frosted row of icon buttons. Put <DockButton>s in its children. */
+export function SettingsDock({ children, className, label }: { children: React.ReactNode; className?: string; label?: string }) {
+  return <div className={cn("ui-dock", className)} role="toolbar" aria-label={label ?? "Controls"}>{children}</div>
+}
+
+/** A dock button on a real <button>. `primary` is the wide accent button whose `children` are its visible text. */
+export function DockButton({ icon, label, primary, pressed, expanded, onClick, children, className }: {
+  icon: "play" | "stop" | "sound" | "muted" | "settings" | "close"
+  /** The accessible name. */
+  label: string
+  primary?: boolean
+  pressed?: boolean
+  expanded?: boolean
+  onClick?: () => void
+  children?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <button type="button" className={cn("ui-dock__btn", primary && "ui-dock__btn--primary", className)}
+      aria-label={label} aria-pressed={pressed} aria-expanded={expanded} onClick={onClick}>
+      <DockIcon name={icon} />
+      {children}
+    </button>
+  )
+}
+
+/** A tabbed settings panel. Left and right arrow keys move between tabs. */
+export function SettingsMenu({ tabs, value, onChange, label, className }: {
+  tabs: { id: string; label: string; content: React.ReactNode }[]
+  value: string
+  onChange: (id: string) => void
+  label?: string
+  className?: string
+}) {
+  const base = React.useId()
+  const idx = Math.max(0, tabs.findIndex((t) => t.id === value))
+  const active = tabs[idx]
+  const refs = React.useRef<(HTMLButtonElement | null)[]>([])
+  const tabId = (id: string) => `${base}-tab-${id}`
+  const panelId = (id: string) => `${base}-panel-${id}`
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+    e.preventDefault()
+    const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length
+    onChange(tabs[next].id)
+    refs.current[next]?.focus()
+  }
+  return (
+    <section className={cn("ui-menu", className)} aria-label={label ?? "Settings"}>
+      <div className="ui-menu__tabs" role="tablist" onKeyDown={onKey}>
+        {tabs.map((t, i) => (
+          <button key={t.id} ref={(n) => { refs.current[i] = n }} type="button" role="tab" className="ui-menu__tab"
+            id={tabId(t.id)} aria-selected={t.id === active?.id} aria-controls={panelId(t.id)}
+            tabIndex={t.id === active?.id ? 0 : -1} onClick={() => onChange(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {active && (
+        <div role="tabpanel" className="ui-menu__body" id={panelId(active.id)} aria-labelledby={tabId(active.id)}>
+          {active.content}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** A menu row: a title (and optional hint) on the left, an on/off <Toggle> on the right. */
+export function MenuSwitch({ title, hint, on, onChange, disabled }: {
+  title: React.ReactNode; hint?: React.ReactNode; on: boolean; onChange: (on: boolean) => void; disabled?: boolean
+}) {
+  return (
+    <div className="ui-menu__row">
+      <div>
+        <div className="ui-menu__title">{title}</div>
+        {hint != null && <div className="ui-menu__hint">{hint}</div>}
+      </div>
+      <Toggle on={on} onChange={onChange} disabled={disabled} aria-label={typeof title === "string" ? title : undefined} />
+    </div>
+  )
+}
+
+/** A labelled menu field. A single element child gets the label's `id`. */
+export function MenuField({ label, children, note }: { label: React.ReactNode; children: React.ReactNode; note?: React.ReactNode }) {
+  const id = React.useId()
+  const child = React.isValidElement<{ id?: string }>(children)
+    ? React.cloneElement(children, { id: children.props.id ?? id })
+    : children
+  const forId = React.isValidElement<{ id?: string }>(children) ? children.props.id ?? id : undefined
+  return (
+    <div className="ui-menu__field">
+      <label className="ui-menu__label" htmlFor={forId}>{label}</label>
+      {child}
+      {note != null && <p className="ui-menu__note">{note}</p>}
+    </div>
+  )
+}
+
+/** A native <select> in the menu's style. */
+export const MenuSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<"select">>(
+  function MenuSelect({ className, ...rest }, ref) {
+    return <select ref={ref} className={cn("ui-menu__select", className)} {...rest} />
+  },
+)
+
+/** A row of small readouts: `label value`. */
+export function MenuReadouts({ items }: { items: { label: string; value: string }[] }) {
+  return (
+    <div className="ui-menu__readouts">
+      {items.map((it) => <span key={it.label}>{it.label} <b>{it.value}</b></span>)}
+    </div>
   )
 }
 
