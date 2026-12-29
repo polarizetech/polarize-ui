@@ -1,0 +1,130 @@
+/* polarize-ui — BOARD layer: a dotted page of cards joined by arrows that show signal flow.
+   Load after design.css (zero-build) or src/theme.css (React). The arrows are drawn by board.js. */
+
+.ui-board {
+  --board-left: var(--pub-accent, var(--accent));
+  --board-right: var(--foreground);
+  --board-dim: color-mix(in oklab, var(--foreground) 40%, var(--muted-foreground));
+  --board-faint: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space-6) 40px 40px;
+  background: var(--background) radial-gradient(var(--border-strong) 1px, transparent 1px) 0 0 / 24px 24px;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+.ui-board > * { max-width: 1360px; margin-inline: auto; }
+
+.ui-board__title {
+  margin-block: 0 var(--space-6);
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 40px;
+}
+
+.ui-board__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8) 72px;
+}
+
+/* ---------- Card ---------- */
+.ui-board__card {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-base);
+}
+.ui-board__card--wide { grid-column: span 2; }
+.ui-board__head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.ui-board__words { flex: 1 1 0; min-width: 0; }
+.ui-board__heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 28px;
+}
+.ui-board__note { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--board-dim); }
+.ui-board__action {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ui-board__action:hover { background: var(--border); }
+.ui-board__action[aria-pressed="true"] { border-color: var(--board-left); }
+.ui-board__action:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* ---------- Well ---------- */
+.ui-board__well {
+  display: block;
+  box-sizing: border-box;
+  flex: 1 0 192px;
+  width: 100%;
+  height: 192px;
+  min-height: 0;
+  background: var(--background);
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Facts, readings, table ---------- */
+.ui-board__facts, .ui-board__readings, .ui-board__table {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--board-dim);
+}
+.ui-board__facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); }
+.ui-board__readings {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  text-align: center;
+}
+.ui-board__facts dd, .ui-board__readings dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.ui-board__readings dd { margin-top: 2px; }
+.ui-board__table { width: 100%; border-collapse: collapse; }
+.ui-board__table th, .ui-board__table td { padding: 5px 0 5px var(--space-3); font-weight: 400; text-align: right; }
+.ui-board__table tbody :is(th, td) { border-top: 1px solid var(--border); }
+.ui-board__table tbody td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--foreground); }
+.ui-board__table :is(th, td):first-child { padding-left: 0; text-align: left; }
+
+/* ---------- Ears: the ink never stands without its word ---------- */
+.ui-board__ears { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: 13px; line-height: 18px; color: var(--board-dim); }
+.ui-board__ear { display: inline-flex; align-items: center; gap: 6px; }
+.ui-board__ear::before { content: ""; width: 18px; border-top: 2px solid var(--board-right); }
+.ui-board__ear[data-ear="left"]::before { border-color: var(--board-left); }
+
+/* ---------- Links ---------- */
+.ui-board__links { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ui-board__link { fill: none; stroke: var(--muted-foreground); stroke-width: 2; stroke-linejoin: round; }
+.ui-board__link-head { fill: var(--muted-foreground); }
+
+@media (max-width: 999px) {
+  .ui-board { padding: var(--space-5) var(--space-4) var(--space-6); }
+  .ui-board__title { margin-bottom: var(--space-4); font-size: 28px; line-height: 36px; }
+  .ui-board__grid { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-6); }
+  .ui-board__card--wide { grid-column: auto; }
+}

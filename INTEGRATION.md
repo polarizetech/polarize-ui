@@ -386,7 +386,60 @@ machine state. `controls.css` still reads them with fallbacks, so a page that lo
 `design.css` falls back to the brand colour and plain ink. A limit is never drawn in a tier
 colour: the epistemic palette is reserved for evidence.
 
-## 7. Check it
+## 7. Workbench board: cards joined by arrows (`board.css` + `board.js`)
+
+A dotted page of cards for a tool whose stages feed one another. Link the layer after
+`design.css`, and the module once. Add both files to the server's allow-list (§ 1).
+
+```html
+<link rel="stylesheet" href="design/design.css">
+<link rel="stylesheet" href="design/board.css">
+<script type="module" src="design/board.js"></script>
+
+<main class="ui-board">
+  <h1 class="ui-board__title">Signal chain</h1>
+  <div class="ui-board__grid" data-ui-board-links>
+    <section class="ui-board__card" aria-labelledby="source">
+      <div class="ui-board__head">
+        <div class="ui-board__words">
+          <h2 class="ui-board__heading" id="source">Source</h2>
+          <p class="ui-board__note">A tone for each ear</p>
+        </div>
+        <button type="button" class="ui-board__action">Reset</button>
+      </div>
+      <canvas class="ui-board__well" role="img" aria-label="Left and right tones"></canvas>
+      <div class="ui-board__ears">
+        <span class="ui-board__ear" data-ear="left">Left</span>
+        <span class="ui-board__ear" data-ear="right">Right</span>
+      </div>
+    </section>
+    <section class="ui-board__card ui-board__card--wide">…</section>
+  </div>
+</main>
+```
+
+| | |
+|---|---|
+| `.ui-board__card--wide` | spans two columns |
+| `.ui-board__well` | the dark drawing area, on a `<canvas>` or `<svg>` |
+| `.ui-board__facts` | a `<dl>` with each label beside its value |
+| `.ui-board__readings` | a `<dl>` of `<div><dt><dd></div>` groups, each label above its value |
+| `.ui-board__table` | a compact table with hairline rows; the first cell of a row is its `<th scope="row">` |
+| `.ui-board__ear[data-ear]` | the key for an ear ink |
+
+**Arrows.** `data-ui-board-links` draws an arrow from each card to the next, in document order:
+straight along a row, bent to a new row, vertical when the cards stack (below 1000px). They follow
+the cards as they resize, come and go. Leave the attribute out for a board with no flow. For a grid
+built by script, call `mountBoardLinks(grid)`, which returns `{ update, destroy }`. The arrows are
+hidden from screen readers, so the order of the cards has to make sense by itself.
+
+**Ear inks.** Draw the left ear in `--board-left` and the right in `--board-right`, and always print
+the words Left and Right beside them. `--board-faint` is for axes and guides.
+
+**React.** `Board`, `BoardCard`, `BoardAction`, `BoardWell`, `BoardFacts`, `BoardReadings`,
+`BoardTable` and `BoardEars` render the same classes and mount the same arrows.
+
+## 8. Check it
 
 ```bash
 python3 design/dev_check.py
