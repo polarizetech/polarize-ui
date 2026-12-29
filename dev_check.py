@@ -766,6 +766,26 @@ def check_controls() -> None:
        ':root[data-theme="polarize"]' in system and all(f"--{k}:" in system for k in ("clay", "ochre", "lichen", "lichen-text")))
 
 
+def check_board() -> None:
+    """board.css + board.js: cards joined by arrows, the same in both forms."""
+    check_layer("board.css")
+    css = re.sub(r"/\*.*?\*/", "", (HERE / "board.css").read_text(), flags=re.S)
+    js = (HERE / "board.js").read_text()
+    react = (HERE / "src" / "components" / "board.tsx").read_text()
+    ok("board.css imported by the React theme", '@import "../board.css";' in (HERE / "src" / "theme.css").read_text())
+    ok("board.css names no tier colour", not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", css))
+    used = set(re.findall(r"ui-board(?:__[a-z-]+)?", js + react))
+    ok("every board class the script and React use is styled",
+       all(re.search(rf"\.{c}[\s,.:\[{{>]", css) for c in used), str(sorted(used)))
+    ok("the React board mounts board.js rather than copying it", 'from "../../board.js"' in react and "ResizeObserver" not in react)
+    ok("the board's arrows are hidden from a screen reader", "'aria-hidden': 'true'" in js)
+    pkg = json.loads((HERE / "package.json").read_text())
+    ok("package.json ships and exports board.css and board.js",
+       {"board.css", "board.js", "board.d.ts"} <= set(pkg["files"])
+       and pkg["exports"].get("./board.js") == "./board.js" and pkg["exports"].get("./board.css") == "./board.css")
+    ok("INTEGRATION.md documents the board", "data-ui-board-links" in (HERE / "INTEGRATION.md").read_text())
+
+
 def check_react_mirror() -> None:
     """src/theme.css re-declares a few design.css classes for React documents; they must match."""
     path = HERE / "src" / "theme.css"
@@ -873,6 +893,7 @@ def main() -> int:
     check_stochastic()
     check_filter()
     check_controls()
+    check_board()
     check_tissue_field()
     check_docs()
     check_react_mirror()

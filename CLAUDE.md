@@ -386,6 +386,7 @@ impersonates a series and a series colour never impersonates a tier.
 | `fonts/` | self-hosted **Literata**, the OPTIONAL serif (`var(--font-serif)`); two `.woff2` files. The UI face is a system stack and needs no file. |
 | `icons/` | self-hosted Phosphor icon sprite (Polarize's icon set) |
 | `controls.css` + `controls.js` | hardware-style controls (knob, faders, timeline, lane, panner, strips, chips, sheet, tab bar, night view); see § Controls below |
+| `board.css` + `board.js` | the workbench board: cards joined by arrows that show signal flow; see `INTEGRATION.md` § 7 |
 
 Edit `tokens.json`, never `design.css`. `dev_check.py` fails if they have drifted.
 

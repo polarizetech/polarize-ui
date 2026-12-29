@@ -57,6 +57,9 @@ you.
   the arithmetic, the drawing and `listenTo(<signal-panel>)`) and `src/science/signals/BandProminence.tsx`
   (React, which mounts that module, never a copy). Its demo data is the raw excerpt in
   `ds005185-eesm19`.
+- **The workbench board** (cards joined by arrows) is `board.css` (the classes), `board.js`
+  (zero-build: the arrows) and `src/components/board.tsx` (React, which mounts that module, never a
+  copy). An ear ink is always printed with its word.
 - **`src/components/`** holds the general UI: shadcn components (`ui/`), typography, page
   layouts and illustrations. Stories go under `stories/ui/`, titled `General UI/…`.
 - Science views follow the chart rules in `stories/Introduction.mdx`. They state their scale,

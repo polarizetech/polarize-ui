@@ -24,7 +24,7 @@ from io import BytesIO
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css", "controls.css",
+CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css", "controls.css", "board.css",
                "shadcn/theme.css", "shadcn/system.css", "shadcn/tier.css", "src/theme.css"]
 NOTE_KEYS = re.compile(r"(^|_)note$|^palette_provenance$|^why_not_a_component_library$")
 
@@ -105,6 +105,11 @@ def surface(root: Path) -> set[str]:
     if ctl.is_file():  # pure functions, enhancers and mount functions; all public
         src = ctl.read_text()
         out |= {f"controlsjs:{n}" for n in re.findall(r"^export (?:const|function) (\w+)", src, re.M)}
+        out |= {f"attr:{a}" for a in re.findall(r"\[(data-ui-[a-z-]+)\]", src)}
+    board = root / "board.js"
+    if board.is_file():
+        src = board.read_text()
+        out |= {f"boardjs:{n}" for n in re.findall(r"^export (?:const|function) (\w+)", src, re.M)}
         out |= {f"attr:{a}" for a in re.findall(r"\[(data-ui-[a-z-]+)\]", src)}
     docs_js = root / "docs.js"
     if docs_js.is_file():  # docs.js is driven by data attributes and exports; both are public
