@@ -24,7 +24,7 @@ from io import BytesIO
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css", "controls.css", "board.css",
+CSS_ENTRIES = ["design.css", "publication.css", "specimens.css", "landing.css", "docs.css", "controls.css", "board.css", "wireboard.css",
                "shadcn/theme.css", "shadcn/system.css", "shadcn/tier.css", "src/theme.css"]
 NOTE_KEYS = re.compile(r"(^|_)note$|^palette_provenance$|^why_not_a_component_library$")
 

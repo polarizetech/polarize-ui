@@ -23,6 +23,7 @@
 @import "../docs.css";
 @import "../controls.css";
 @import "../board.css";
+@import "../wireboard.css";
 
 /* Warm dark is the only theme, so `dark:` variants always apply (zero added specificity). */
 @custom-variant dark (&:where(*));

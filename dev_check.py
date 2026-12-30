@@ -786,6 +786,36 @@ def check_board() -> None:
     ok("INTEGRATION.md documents the board", "data-ui-board-links" in (HERE / "INTEGRATION.md").read_text())
 
 
+def check_wireboard() -> None:
+    """wireboard.css and the React wire board: cards to move and wire together, tested by tests/wireboard.test.ts."""
+    import shutil
+    import subprocess
+    check_layer("wireboard.css")
+    css = re.sub(r"/\*.*?\*/", "", (HERE / "wireboard.css").read_text(), flags=re.S)
+    logic = (HERE / "src" / "lib" / "wireboard.ts").read_text()
+    react = (HERE / "src" / "components" / "wireboard.tsx").read_text()
+    ok("wireboard.css imported by the React theme", '@import "../wireboard.css";' in (HERE / "src" / "theme.css").read_text())
+    ok("wireboard.css names no tier colour", not re.search(r"--(measured|predicted|exploring|spec|refuted|tier-)", css))
+    used = set(re.findall(r"ui-(?:wireboard|wirecard|cardpicker)(?:__[a-z-]+)?", react))
+    ok("every wire board class React uses is styled",
+       all(re.search(rf"\.{c}[\s,.:\[{{>]", css) for c in used), str(sorted(used)))
+    drop = int(re.search(r"DOT_DROP = (\d+)", logic).group(1))
+    dot = re.search(r"\.ui-wirecard__dot \{[^}]*?\btop: (\d+)px;[^}]*?\bheight: (\d+)px;", css)
+    ok("the wires meet the dots: border + top + half the dot is DOT_DROP",
+       dot is not None and 1 + int(dot.group(1)) + int(dot.group(2)) / 2 == drop)
+    ok("the drawn wires are hidden from a screen reader", 'className="ui-wireboard__wires" aria-hidden="true"' in react)
+    pkg = json.loads((HERE / "package.json").read_text())
+    ok("package.json ships and exports wireboard.css",
+       "wireboard.css" in pkg["files"] and pkg["exports"].get("./wireboard.css") == "./wireboard.css")
+    ok("INTEGRATION.md documents the wire board", "useWireBoard" in (HERE / "INTEGRATION.md").read_text())
+    node = shutil.which("node")
+    if not node:
+        print("SKIP (LOUD): node not found, so tests/wireboard.test.ts did NOT run. This is not a pass.")
+        return
+    r = subprocess.run([node, "--test", str(HERE / "tests" / "wireboard.test.ts")], capture_output=True, text=True)
+    ok("wire board: logic tests pass", r.returncode == 0, (r.stdout + r.stderr).strip()[-400:])
+
+
 def check_react_mirror() -> None:
     """src/theme.css re-declares a few design.css classes for React documents; they must match."""
     path = HERE / "src" / "theme.css"
@@ -894,6 +924,7 @@ def main() -> int:
     check_filter()
     check_controls()
     check_board()
+    check_wireboard()
     check_tissue_field()
     check_docs()
     check_react_mirror()
