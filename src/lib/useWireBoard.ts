@@ -1,8 +1,8 @@
 /** State for the wire board: undo history, layout, wiring, selection, and where the next card goes. */
 import * as React from "react"
 import {
-  addCard, connectCards, describeOutcome, disconnectCards, editHistory, endGesture as withoutGesture, freshCardId, moveCard,
-  placeLooseCards, redoHistory, removeCard, sameWire, startHistory, tidyLayout, undoHistory,
+  addCard, connectCards, describeOutcome, disconnectCards, editHistory, endGesture as withoutGesture, freshCardId, insertCard,
+  insertRefusal, moveCard, placeLooseCards, redoHistory, removeCard, sameWire, startHistory, tidyLayout, undoHistory,
   type CardOf, type CardSize, type CardSizes, type EditHistory, type Spot, type Wire, type WireBoardCard, type WireBoardRules,
   type WireBoardState, type WireChange, type WireOutcome,
 } from "./wireboard"
@@ -59,6 +59,10 @@ export type WireBoardView = {
   remove: (id: string) => void
   connect: (from: string, to: string) => void
   disconnect: (wire: Wire) => void
+  /** Whether a card can go into a wire. Without it no card can be dropped on one. */
+  canInsert?: (id: string, wire: Wire) => boolean
+  /** Puts a loose card into a wire. During a drag, it is one undo step with the move. */
+  insert?: (id: string, wire: Wire) => void
   undo: () => void
   redo: () => void
   canUndo: boolean
@@ -71,8 +75,14 @@ export type WireBoardOptions<B extends WireBoardState> = {
   rules?: WireBoardRules<CardOf<B>>
   /** A card's name, for its heading, its buttons and the notes. Default: its id. */
   nameOf?: (card: CardOf<B>) => string
-  /** Tidy the board whenever a card is added. Default true. */
+  /** Tidy the board whenever a card is added or put into a wire. Default true. */
   tidyOnAdd?: boolean
+  /**
+   * Your own way to put a loose card into a wire: return the changed board and what happened, or null to
+   * refuse. It also runs while a card is dragged, to light the wire, so it must not have side effects.
+   * Default: `insertCard` with the rules.
+   */
+  insertOnWire?: (board: B, id: string, wire: Wire) => WireChange<B> | null
   describe?: (outcome: WireOutcome, nameOf: (id: string) => string) => string
 }
 
@@ -82,14 +92,17 @@ export type WireBoardHandle<B extends WireBoardState> = Omit<WireBoardView, "car
   freshId: (stem: string) => string
   /** Adds a card on `onWire`, else on the wire aimed at, else on its own. */
   add: (card: CardOf<B>, onWire?: Wire | null) => void
+  canInsert: (id: string, wire: Wire) => boolean
+  insert: (id: string, wire: Wire) => void
   /** Any other change to the board, as one undo step (or one per `gesture`). */
   edit: (change: (board: B) => B, gesture?: string | null) => void
 }
 
 const isUnplaced = (board: WireBoardState) => board.cards.some((card) => !card.at)
+const moveGesture = (id: string) => `move:${id}`
 
 export function useWireBoard<B extends WireBoardState>({
-  initial, rules = {}, nameOf = (card) => card.id, tidyOnAdd = true, describe = describeOutcome,
+  initial, rules = {}, nameOf = (card) => card.id, tidyOnAdd = true, describe = describeOutcome, insertOnWire,
 }: WireBoardOptions<B>): WireBoardHandle<B> {
   const { present: board, read, edit, amend, ...history } = useHistory<B>(() => {
     const first = typeof initial === "function" ? initial() : initial
@@ -128,12 +141,15 @@ export function useWireBoard<B extends WireBoardState>({
     const card = cards.find((other) => other.id === id)
     return card !== undefined && test(card)
   }
-  const apply = (change: (made: B) => WireChange<B>) => {
+  const apply = (change: (made: B) => WireChange<B>, gesture: string | null = null) => {
     const before = read()
     const { board: after, outcome } = change(before)
-    edit(() => after)
+    edit(() => after, gesture)
     setNote(describe(outcome, nameIn(outcome.kind === "removed" ? before : after)))
   }
+  const settle = (made: B) => (tidyOnAdd ? tidyLayout(made, sizes, rules) : placeLooseCards(made, sizes))
+  const insertion = (made: B, id: string, wire: Wire) =>
+    insertOnWire && !insertRefusal(made, id, wire, rules) ? insertOnWire(made, id, wire) : insertCard(made, id, wire, rules)
   const connect = (start: string, end: string) => {
     setFrom(null)
     apply((made) => connectCards(made, start, end, rules))
@@ -175,16 +191,31 @@ export function useWireBoard<B extends WireBoardState>({
     cancelWire: () => setFrom(null),
     target,
     aim,
-    move: (id, at) => edit((made) => moveCard(made, id, at), `move:${id}`),
+    move: (id, at) => edit((made) => moveCard(made, id, at), moveGesture(id)),
     tidy: () => edit((made) => tidyLayout(made, sizes, rules)),
     freshId: (stem) => freshCardId(read().cards, stem),
     add: (card, onWire = target) => {
       apply((made) => {
         const { board: after, outcome } = addCard(made, card, rules, onWire)
-        return { board: tidyOnAdd ? tidyLayout(after, sizes, rules) : placeLooseCards(after, sizes), outcome }
+        return { board: settle(after), outcome }
       })
       setAwaitsSizes(tidyOnAdd)
       aim(null)
+    },
+    canInsert: (id, wire) => {
+      const made = read()
+      const change = insertion(made, id, wire)
+      return change !== null && change.board !== made
+    },
+    insert: (id, wire) => {
+      setFrom(null)
+      const before = read()
+      const change = insertion(before, id, wire)
+      if (!change) return
+      const isChanged = change.board !== before
+      apply(() => (isChanged ? { ...change, board: settle(change.board) } : change), moveGesture(id))
+      history.endGesture()
+      if (isChanged) setAwaitsSizes(tidyOnAdd)
     },
     remove: (id) => apply((made) => removeCard(made, id, rules)),
     connect,

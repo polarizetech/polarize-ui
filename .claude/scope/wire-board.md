@@ -20,3 +20,6 @@ Source: build
 
 F5. A searchable, grouped picker for adding a card.
 Source: build
+
+F6. A loose card dropped on a wire goes into it, as one undo step, with an option for an app to decide, and the same by keyboard.
+Source: build

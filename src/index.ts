@@ -47,7 +47,7 @@ export {
   type WireBoardHandle, type WireBoardOptions, type WireBoardSelection, type WireBoardView,
 } from "./lib/useWireBoard"
 export {
-  addCard, backWires, cardsReaching, connectCards, describeOutcome, disconnectCards, freshCardId, matchItems, moveCard,
+  addCard, backWires, cardsReaching, connectCards, describeOutcome, disconnectCards, freshCardId, insertCard, matchItems, moveCard,
   placeLooseCards, removeCard, tidyLayout,
   type CardOf, type CardSize, type CardSizes, type PickerItem, type Spot, type Wire, type WireBoardCard, type WireBoardRules,
   type WireBoardState, type WireChange, type WireOutcome,

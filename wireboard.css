@@ -4,6 +4,7 @@
 .ui-wireboard {
   --wireboard-on: var(--pub-accent, var(--accent));
   --wireboard-dim: color-mix(in oklab, var(--foreground) 40%, var(--muted-foreground));
+  --wireboard-scale: 1;
   container-type: inline-size;
   position: relative;
   display: flex;
@@ -30,10 +31,13 @@
 .ui-wireboard__line { fill: none; stroke: var(--muted-foreground); stroke-width: 2; stroke-linejoin: round; }
 .ui-wireboard__line[data-reaching] { stroke: var(--wireboard-on); }
 .ui-wireboard__head { fill: var(--muted-foreground); }
-.ui-wireboard__hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+.ui-wireboard__hit { fill: none; stroke: transparent; stroke-width: calc(16px / min(1, var(--wireboard-scale, 1))); pointer-events: stroke; cursor: pointer; }
+.ui-wireboard__wires[data-dragging] .ui-wireboard__hit { stroke-width: calc(24px / min(1, var(--wireboard-scale, 1))); }
 .ui-wireboard__wire[data-back] .ui-wireboard__line { stroke-dasharray: 6 5; }
 .ui-wireboard__wire[data-selected] .ui-wireboard__line { stroke: var(--wireboard-on); }
 .ui-wireboard__wire[data-selected] .ui-wireboard__head { fill: var(--wireboard-on); }
+.ui-wireboard__wire[data-catching] .ui-wireboard__line { stroke: var(--wireboard-on); stroke-width: 5; }
+.ui-wireboard__wire[data-catching] .ui-wireboard__head { fill: var(--wireboard-on); }
 
 .ui-wireboard__tools { position: absolute; z-index: 2; width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); margin-top: -13px; }
 .ui-wireboard__tools[data-selected] { z-index: 3; }
@@ -56,6 +60,7 @@
 }
 .ui-wireboard__tool:hover { background: var(--border); }
 .ui-wireboard__tool[aria-pressed="true"] { background: var(--wireboard-on); color: var(--background); }
+.ui-wireboard__tool[data-on] { border-color: var(--wireboard-on); }
 .ui-wireboard__tool svg { width: 14px; height: 14px; }
 .ui-wireboard__cut:not(:focus-visible, [data-selected] > *) { opacity: 0; pointer-events: none; }
 .ui-wireboard__words { font-size: var(--text-sm); color: var(--wireboard-dim); white-space: nowrap; }
@@ -76,6 +81,7 @@
 }
 .ui-wirecard[data-selected] { z-index: 4; border-color: var(--muted-foreground); }
 .ui-wirecard[data-raised] { z-index: 5; }
+.ui-wirecard[data-catching] { opacity: .35; }
 .ui-wirecard[data-dimmed] :is(.ui-wirecard__name, .ui-wirecard__body) { opacity: .45; }
 .ui-wirecard__header { display: flex; align-items: flex-start; gap: var(--space-1); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .ui-wirecard__header:active { cursor: grabbing; }

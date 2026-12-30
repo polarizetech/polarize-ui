@@ -2,7 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
   addCard, backWires, cardsReaching, connectCards, describeOutcome, disconnectCards, editHistory, endGesture, freshCardId,
-  matchItems, moveCard, placeLooseCards, redoHistory, removeCard, startHistory, tidyLayout, undoHistory, wirePath,
+  insertCard, matchItems, moveCard,placeLooseCards, redoHistory, removeCard, startHistory, tidyLayout, undoHistory, wirePath,
   type Wire, type WireBoardRules, type WireBoardState,
 } from "../src/lib/wireboard.ts"
 
@@ -85,6 +85,53 @@ test("a card that gives no wire branches off", () => {
   assert.deepEqual(board.wires, [["start", "a"], ["a", "b"], ["a", "new"], ["b", "end"]])
 })
 
+const withLoose = (board: Board, kind?: Card["kind"]): Board => ({ ...board, cards: [...board.cards, { ...card("new", kind), at: [40, 400] }] })
+
+test("a loose card put into a wire goes between its two ends and stays where it was dropped", () => {
+  const { board, outcome } = insertCard(withLoose(line()), "new", ["a", "b"], rules)
+  assert.deepEqual(board.wires, [["start", "a"], ["a", "new"], ["new", "b"], ["b", "end"]])
+  assert.deepEqual(outcome, { kind: "inserted", id: "new", from: "a", to: "b" })
+  assert.equal(describeOutcome(outcome, (id) => id.toUpperCase()), "NEW is now between A and B.")
+  assert.deepEqual(spotOf(board, "new"), [40, 400])
+  assert.equal(board.cards.length, 5)
+  assert.equal(board.title, "Kept")
+})
+
+test("a loose card is wired in just as a new one is", () => {
+  const open = { ...rules, isFixed: undefined }
+  const places: [Board, Wire][] = [[line(), ["b", "end"]], [joined(), ["start", "j"]]]
+  for (const [board, wire] of places) {
+    for (const kind of ["step", "source", "join", "end"] as const) {
+      const loose = withLoose(board, kind)
+      const added = addCard(board, loose.cards.at(-1)!, open, wire).board
+      assert.deepEqual(insertCard(loose, "new", wire, open).board, added)
+    }
+  }
+  const outcomes = [
+    insertCard(withLoose(line(), "source"), "new", ["b", "end"], open).outcome,
+    insertCard(withLoose(joined(), "source"), "new", ["start", "j"], open).outcome,
+    insertCard(withLoose(line(), "end"), "new", ["a", "b"], open).outcome,
+  ]
+  assert.deepEqual(outcomes, [
+    { kind: "wired", from: "new", to: "join1" }, { kind: "wired", from: "new", to: "j" }, { kind: "wired", from: "a", to: "new" },
+  ])
+})
+
+test("only a loose card goes into a wire that is there", () => {
+  const board = withLoose(line())
+  const refused = (made: Board, id: string, wire: Wire, by = rules) => {
+    const change = insertCard(made, id, wire, by)
+    assert.equal(change.board, made)
+    return change.outcome.kind
+  }
+  assert.equal(refused(board, "a", ["b", "end"]), "not-loose")
+  assert.equal(refused(board, "a", ["a", "b"]), "not-loose")
+  assert.equal(refused(board, "end", ["a", "b"]), "fixed")
+  assert.equal(refused(board, "missing", ["a", "b"]), "takes-no-wire")
+  assert.equal(refused(board, "new", ["a", "end"]), "unwired")
+  assert.equal(refused(withLoose(line(), "source"), "new", ["a", "b"], { ...rules, makeJoin: undefined }), "takes-no-wire")
+})
+
 test("removing a card rejoins its neighbours", () => {
   const { board, outcome } = removeCard(line(), "a", rules)
   assert.deepEqual(board.wires, [["b", "end"], ["start", "b"]])
@@ -136,6 +183,15 @@ test("a drag is one undo step", () => {
   history = redoHistory(redoHistory(history))
   assert.deepEqual(spotOf(history.present, "a"), [200, 50])
   assert.equal(redoHistory(history), history)
+})
+
+test("a drag that ends on a wire is one undo step with the insertion", () => {
+  const before = withLoose(line())
+  let history = startHistory(before)
+  for (const x of [100, 120]) history = editHistory(history, moveCard(history.present, "new", [x, 50]), "move:new")
+  history = editHistory(history, insertCard(history.present, "new", ["a", "b"], rules).board, "move:new")
+  assert.equal(history.present.wires.length, 4)
+  assert.equal(undoHistory(history).present, before)
 })
 
 test("an edit after an undo drops what was undone, and no change adds no step", () => {
