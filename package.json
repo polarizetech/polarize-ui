@@ -32,6 +32,7 @@
     "board.css",
     "board.js",
     "board.d.ts",
+    "wireboard.css",
     "tokens.json",
     "fonts",
     "icons",
@@ -59,6 +60,7 @@
     "./docs.css": "./docs.css",
     "./controls.css": "./controls.css",
     "./board.css": "./board.css",
+    "./wireboard.css": "./wireboard.css",
     "./theme.css": "./src/theme.css",
     "./fonts.css": "./src/fonts.css"
   },

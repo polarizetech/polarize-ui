@@ -439,7 +439,66 @@ the words Left and Right beside them. `--board-faint` is for axes and guides.
 **React.** `Board`, `BoardCard`, `BoardAction`, `BoardWell`, `BoardFacts`, `BoardReadings`,
 `BoardTable` and `BoardEars` render the same classes and mount the same arrows.
 
-## 8. Check it
+## 8. Wire board: cards to move and wire together (React, `wireboard.css`)
+
+For a tool whose steps a person arranges. `theme.css` already imports `wireboard.css`. The cards hold
+whatever you like, and the rules are options:
+
+```tsx
+import {
+  CardPicker, WireBoard, WireBoardNote, WireBoardPanel, WireCard, useWireBoard, wireBoardKeys,
+  type WireBoardCard, type WireBoardState,
+} from "@polarizetech/polarize-ui/react"
+
+type Step = WireBoardCard & { kind: "start" | "step" | "join" | "end"; name: string }
+type Plan = WireBoardState<Step>
+
+const board = useWireBoard<Plan>({
+  initial: { cards, wires: [["start", "mix1"], ["mix1", "end"]] },
+  nameOf: (card) => card.name,
+  rules: {
+    wiresInto: (card) => (card.kind === "join" ? "many" : card.kind === "start" ? "none" : "one"),
+    wiresOut: (card) => card.kind !== "end",
+    isFixed: (card) => card.kind === "start" || card.kind === "end",
+    makeJoin: (freshId) => ({ id: freshId("mix"), kind: "join", name: "Mix" }),
+  },
+})
+
+<div onKeyDown={wireBoardKeys(board)}>
+  <button onClick={board.undo} disabled={!board.canUndo}>Undo</button>
+  <WireBoardNote board={board} />
+  <WireBoard board={board} label="Plan" style={{ height: 600 }} onAim={() => setIsAdding(true)}
+    panel={isAdding && (
+      <WireBoardPanel title="Add a card" onClose={() => setIsAdding(false)}>
+        <CardPicker items={items} onPick={(item) => board.add({ id: board.freshId(item.id), kind: "step", name: item.label })} />
+      </WireBoardPanel>
+    )}>
+    {board.cards.map((card) => <WireCard key={card.id} id={card.id}>…</WireCard>)}
+  </WireBoard>
+</div>
+```
+
+| | |
+|---|---|
+| `at` | a card's place. Leave it out and the board is tidied once the cards are measured. |
+| `board.add(card, onWire?)` | goes on `onWire`, else on the wire whose + was pressed (`board.target`), else on its own. A card that takes no wire is joined in with `makeJoin`. |
+| `board.remove(id)` | rejoins what fed the card to what it fed. |
+| `board.edit(change, gesture?)` | any other change to a card or to your own fields on the board, on the same undo history. Edits with the same `gesture` are one step until `board.endGesture()`. |
+| `tidyOnAdd: false` | a new card goes under its neighbours and nothing else moves. |
+| `describe` | your own words for what happened. |
+| `cardsReaching(wires, id)` | the cards that lead to one card, for `dimmed`. |
+
+**By keyboard.** Every dot, + and × is a named button. A card's grip takes the arrow keys (Shift for a
+longer step). Delete removes the selected card or wire, Escape drops a wire being started, and Ctrl+Z or
+Cmd+Z undoes. `WireBoard` handles these itself; add `wireBoardKeys(board)` to an element around your
+toolbar so they work from there too.
+
+**Without the components.** `connectCards`, `addCard`, `removeCard`, `tidyLayout` and the rest are plain
+functions on `{ cards, wires }`, and `useHistory` is undo and redo for any value.
+
+For fixed cards in a grid, use § 7.
+
+## 9. Check it
 
 ```bash
 python3 design/dev_check.py

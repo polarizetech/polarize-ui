@@ -1,0 +1,225 @@
+/* polarize-ui — WIRE BOARD layer: cards to move and wire together, and the picker that adds more.
+   Load after design.css or src/theme.css. The behaviour is React: src/components/wireboard.tsx. */
+
+.ui-wireboard {
+  --wireboard-on: var(--pub-accent, var(--accent));
+  --wireboard-dim: color-mix(in oklab, var(--foreground) 40%, var(--muted-foreground));
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 320px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+.ui-wireboard__region { flex: 1 1 0; min-width: 0; overflow: auto; scrollbar-width: thin; }
+.ui-wireboard__page {
+  min-width: 100%;
+  min-height: 100%;
+  background: radial-gradient(var(--border-strong) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+.ui-wireboard__sheet { position: relative; transform-origin: 0 0; }
+.ui-wireboard :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ui-wireboard__region:focus-visible { outline-offset: -2px; }
+
+/* ---------- Wires ---------- */
+.ui-wireboard__wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ui-wireboard__line { fill: none; stroke: var(--muted-foreground); stroke-width: 2; stroke-linejoin: round; }
+.ui-wireboard__line[data-reaching] { stroke: var(--wireboard-on); }
+.ui-wireboard__head { fill: var(--muted-foreground); }
+.ui-wireboard__hit { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+.ui-wireboard__wire[data-back] .ui-wireboard__line { stroke-dasharray: 6 5; }
+.ui-wireboard__wire[data-selected] .ui-wireboard__line { stroke: var(--wireboard-on); }
+.ui-wireboard__wire[data-selected] .ui-wireboard__head { fill: var(--wireboard-on); }
+
+.ui-wireboard__tools { position: absolute; z-index: 2; width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); margin-top: -13px; }
+.ui-wireboard__tools[data-selected] { z-index: 3; }
+.ui-wireboard__tool {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--popover);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ui-wireboard__tool:hover { background: var(--border); }
+.ui-wireboard__tool[aria-pressed="true"] { background: var(--wireboard-on); color: var(--background); }
+.ui-wireboard__tool svg { width: 14px; height: 14px; }
+.ui-wireboard__cut:not(:focus-visible, [data-selected] > *) { opacity: 0; pointer-events: none; }
+.ui-wireboard__words { font-size: var(--text-sm); color: var(--wireboard-dim); white-space: nowrap; }
+
+/* ---------- Card ---------- */
+.ui-wirecard {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 68px;
+  padding: var(--space-3);
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-base);
+}
+.ui-wirecard[data-selected] { z-index: 4; border-color: var(--muted-foreground); }
+.ui-wirecard[data-raised] { z-index: 5; }
+.ui-wirecard[data-dimmed] :is(.ui-wirecard__name, .ui-wirecard__body) { opacity: .45; }
+.ui-wirecard__header { display: flex; align-items: flex-start; gap: var(--space-1); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ui-wirecard__header:active { cursor: grabbing; }
+.ui-wirecard__title { flex: 1 1 0; min-width: 0; }
+.ui-wirecard__name { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 400; line-height: 26px; overflow-wrap: anywhere; }
+.ui-wirecard__note { margin: 0; font-size: var(--text-sm); line-height: 16px; color: var(--wireboard-dim); }
+.ui-wirecard__body { min-width: 0; }
+.ui-wirecard__grip, .ui-wirecard__remove {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--wireboard-dim);
+  cursor: pointer;
+}
+.ui-wirecard__grip { width: 18px; margin-left: -6px; cursor: inherit; }
+.ui-wirecard__remove:hover { background: var(--border); color: var(--foreground); }
+.ui-wirecard__header svg { width: 16px; height: 16px; }
+.ui-wirecard__lock { flex: none; margin: 6px; color: var(--muted-foreground); }
+
+/* The dots' middle is DOT_DROP (src/lib/wireboard.ts) below the card's outer edge. */
+.ui-wirecard__dot {
+  position: absolute;
+  top: 21px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.ui-wirecard__dot--in { left: -13px; }
+.ui-wirecard__dot--out { right: -13px; }
+.ui-wirecard__dot::before {
+  content: "";
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  background: var(--card);
+  border: 2px solid var(--wireboard-dim);
+  border-radius: 7px;
+}
+.ui-wirecard__dot:hover::before { border-color: var(--foreground); }
+.ui-wirecard__dot[data-on]::before { background: var(--wireboard-on); }
+
+@media (pointer: coarse) {
+  .ui-wirecard__dot::after, .ui-wireboard__tool::after, .ui-wirecard__remove::after { content: ""; position: absolute; inset: -9px; }
+}
+
+/* ---------- Note and panel ---------- */
+.ui-wireboard__note { margin: 0; font-size: 13px; line-height: 18px; min-height: 18px; color: var(--wireboard-dim, var(--muted-foreground)); }
+.ui-wireboard__panel {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 348px;
+  min-height: 0;
+  padding: var(--space-4) 20px;
+  overflow: auto;
+  background: var(--card);
+  border-left: 1px solid var(--border-strong);
+}
+.ui-wireboard .ui-wireboard__panel:focus-visible { outline-offset: -2px; }
+.ui-wireboard__panel-head { display: flex; align-items: center; justify-content: space-between; }
+.ui-wireboard__panel-title { margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 400; line-height: 30px; }
+.ui-wireboard__close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  cursor: pointer;
+}
+.ui-wireboard__close svg { width: 16px; height: 16px; }
+@container (max-width: 759px) {
+  .ui-wireboard__panel { position: absolute; inset: 0; z-index: 10; width: 100%; border-left: 0; }
+}
+
+/* ---------- Picker ---------- */
+.ui-cardpicker { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; font-family: var(--font-sans); color: var(--foreground); }
+.ui-cardpicker__where { margin: 0; font-size: 13px; line-height: 18px; color: var(--muted-foreground); }
+.ui-cardpicker__where:empty { display: none; }
+.ui-cardpicker__search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  background: var(--background);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 16px;
+}
+.ui-cardpicker__groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-cardpicker__group {
+  min-height: 36px;
+  padding: 0 10px;
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ui-cardpicker__group:hover, .ui-cardpicker__group[aria-pressed="true"] { background: var(--border); }
+.ui-cardpicker__group[aria-pressed="true"] { border-color: var(--muted-foreground); }
+.ui-cardpicker__list { margin: 0 calc(-1 * var(--space-2)); padding: 0; list-style: none; }
+.ui-cardpicker__item {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px var(--space-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+}
+.ui-cardpicker__item:hover { background: var(--border); }
+.ui-cardpicker__detail { font-family: var(--font-mono); font-size: 11px; color: var(--muted-foreground); }
+.ui-cardpicker__summary { font-size: var(--text-sm); color: var(--muted-foreground); }
+@media (pointer: coarse) { .ui-cardpicker__group { min-height: 44px; } }

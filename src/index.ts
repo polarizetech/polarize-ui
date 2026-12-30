@@ -41,6 +41,17 @@ export * from "./components/controls"
 export * from "./components/navbar"
 export * from "./components/dashboard"
 export * from "./components/board"
+export * from "./components/wireboard"
+export {
+  useHistory, useWireBoard, wireBoardKeys,
+  type WireBoardHandle, type WireBoardOptions, type WireBoardSelection, type WireBoardView,
+} from "./lib/useWireBoard"
+export {
+  addCard, backWires, cardsReaching, connectCards, describeOutcome, disconnectCards, freshCardId, matchItems, moveCard,
+  placeLooseCards, removeCard, tidyLayout,
+  type CardOf, type CardSize, type CardSizes, type PickerItem, type Spot, type Wire, type WireBoardCard, type WireBoardRules,
+  type WireBoardState, type WireChange, type WireOutcome,
+} from "./lib/wireboard"
 export * from "./components/landing"
 export * from "./components/docs"
 export * from "./specimens"

@@ -60,6 +60,10 @@ you.
 - **The workbench board** (cards joined by arrows) is `board.css` (the classes), `board.js`
   (zero-build: the arrows) and `src/components/board.tsx` (React, which mounts that module, never a
   copy). An ear ink is always printed with its word.
+- **The wire board** (cards to move and wire together) is React only: `src/lib/wireboard.ts` (the pure logic,
+  tested by `tests/wireboard.test.ts`; it imports nothing, so node can run it), `src/lib/useWireBoard.ts`
+  (the state), `src/components/wireboard.tsx` and `wireboard.css`. Cards are generic: a rule about one kind
+  of card is an option, never a case in the library.
 - **`src/components/`** holds the general UI: shadcn components (`ui/`), typography, page
   layouts and illustrations. Stories go under `stories/ui/`, titled `General UI/…`.
 - Science views follow the chart rules in `stories/Introduction.mdx`. They state their scale,
