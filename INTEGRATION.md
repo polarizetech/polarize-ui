@@ -482,18 +482,20 @@ const board = useWireBoard<Plan>({
 |---|---|
 | `at` | a card's place. Leave it out and the board is tidied once the cards are measured. |
 | `board.add(card, onWire?)` | goes on `onWire`, else on the wire whose + was pressed (`board.target`), else on its own. A card that takes no wire is joined in with `makeJoin`. |
+| dropping a card on a wire | a card with no wires goes into the wire it is dropped on, as `board.add` would put it there. A wired or fixed card only moves. The move and the insertion are one undo step. `board.insert(id, wire)` does the same, and `board.canInsert(id, wire)` says whether it can. |
+| `insertOnWire: (board, id, wire) => …` | your own rule for that: return a `{ board, outcome }`, for example to bring other cards along, or `null` to refuse. It also runs during a drag, to light the wire, so keep it free of side effects. `() => null` turns dropping off. |
 | `board.remove(id)` | rejoins what fed the card to what it fed. |
 | `board.edit(change, gesture?)` | any other change to a card or to your own fields on the board, on the same undo history. Edits with the same `gesture` are one step until `board.endGesture()`. |
-| `tidyOnAdd: false` | a new card goes under its neighbours and nothing else moves. |
+| `tidyOnAdd: false` | a new card goes under its neighbours, a dropped one stays where it was dropped, and nothing else moves. |
 | `describe` | your own words for what happened. |
 | `cardsReaching(wires, id)` | the cards that lead to one card, for `dimmed`. |
 
 **By keyboard.** Every dot, + and × is a named button. A card's grip takes the arrow keys (Shift for a
-longer step). Delete removes the selected card or wire, Escape drops a wire being started, and Ctrl+Z or
+longer step). To put a loose card into a wire, press the dot on its right, then + on the wire. Delete removes the selected card or wire, Escape drops a wire being started, and Ctrl+Z or
 Cmd+Z undoes. `WireBoard` handles these itself; add `wireBoardKeys(board)` to an element around your
 toolbar so they work from there too.
 
-**Without the components.** `connectCards`, `addCard`, `removeCard`, `tidyLayout` and the rest are plain
+**Without the components.** `connectCards`, `addCard`, `insertCard`, `removeCard`, `tidyLayout` and the rest are plain
 functions on `{ cards, wires }`, and `useHistory` is undo and redo for any value.
 
 For fixed cards in a grid, use § 7.

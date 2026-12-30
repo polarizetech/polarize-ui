@@ -27,7 +27,8 @@ export type WireBoardRules<C extends WireBoardCard = WireBoardCard> = {
 
 export type WireOutcome =
   | { kind: "wired" | "replaced" | "already-wired" | "loop" | "unwired"; from: string; to: string }
-  | { kind: "same-card" | "takes-no-wire" | "gives-no-wire" | "fixed" | "added"; id: string }
+  | { kind: "same-card" | "takes-no-wire" | "gives-no-wire" | "fixed" | "added" | "not-loose"; id: string }
+  | { kind: "inserted"; id: string; from: string; to: string }
   | { kind: "removed"; id: string; cut: string[] }
 
 export type WireChange<B> = { board: B; outcome: WireOutcome }
@@ -90,30 +91,54 @@ export function disconnectCards<B extends WireBoardState>(board: B, [from, to]: 
   return { board: wires.length < board.wires.length ? { ...board, wires } : board, outcome: { kind: "unwired", from, to } }
 }
 
-/** Adds a card, in the middle of `onWire` when it is given. */
-export function addCard<B extends WireBoardState>(board: B, card: CardOf<B>, rules: WireBoardRules<CardOf<B>> = {}, onWire?: Wire | null): WireChange<B> {
-  const outcome: WireOutcome = { kind: "added", id: card.id }
-  const cards = [...board.cards, card]
-  const target = onWire && findCard(board, onWire[1])
-  if (!onWire || !target || !board.wires.some((wire) => sameWire(onWire, wire))) return { board: { ...board, cards }, outcome }
-
+/** Wires a card that is on the board into `onWire`, or gives null when the rules leave no way in. */
+function putOnWire<B extends WireBoardState>(board: B, card: CardOf<B>, rules: WireBoardRules<CardOf<B>>, onWire: Wire): WireChange<B> | null {
   const [from, to] = onWire
+  const { id } = card
+  const target = findCard(board, to)
+  if (!target || !board.wires.some((wire) => sameWire(onWire, wire))) return null
   const givesWire = rules.wiresOut?.(card) !== false
   const takesWire = (rules.wiresInto?.(card) ?? "one") !== "none"
-  let inserted: Wire[] = [onWire]
+  const rewired = (inserted: Wire[]) => board.wires.flatMap((wire) => (sameWire(onWire, wire) ? inserted : [wire]))
   if (takesWire && givesWire) {
-    inserted = [[from, card.id], [card.id, to]]
-  } else if (takesWire) {
-    inserted = [onWire, [from, card.id]]
-  } else if (givesWire && rules.wiresInto?.(target) === "many") {
-    inserted = [onWire, [card.id, to]]
-  } else if (givesWire && rules.makeJoin) {
-    const join = rules.makeJoin((stem) => freshCardId(cards, stem))
-    cards.push(join)
-    inserted = [[from, join.id], [card.id, join.id], [join.id, to]]
+    return { board: { ...board, wires: rewired([[from, id], [id, to]]) }, outcome: { kind: "inserted", id, from, to } }
   }
-  const wires = board.wires.flatMap((wire) => (sameWire(onWire, wire) ? inserted : [wire]))
-  return { board: { ...board, cards, wires }, outcome }
+  if (takesWire) return { board: { ...board, wires: rewired([onWire, [from, id]]) }, outcome: { kind: "wired", from, to: id } }
+  if (!givesWire) return null
+  if (rules.wiresInto?.(target) === "many") {
+    return { board: { ...board, wires: rewired([onWire, [id, to]]) }, outcome: { kind: "wired", from: id, to } }
+  }
+  if (!rules.makeJoin) return null
+  const join = rules.makeJoin((stem) => freshCardId(board.cards, stem))
+  return {
+    board: { ...board, cards: [...board.cards, join], wires: rewired([[from, join.id], [id, join.id], [join.id, to]]) },
+    outcome: { kind: "wired", from: id, to: join.id },
+  }
+}
+
+/** Adds a card, in the middle of `onWire` when it is given. */
+export function addCard<B extends WireBoardState>(board: B, card: CardOf<B>, rules: WireBoardRules<CardOf<B>> = {}, onWire?: Wire | null): WireChange<B> {
+  const added: B = { ...board, cards: [...board.cards, card] }
+  const wired = onWire ? putOnWire(added, card, rules, onWire) : null
+  return { board: wired?.board ?? added, outcome: { kind: "added", id: card.id } }
+}
+
+/** Why a card can't go into a wire, or null when it is loose and the wire is there. */
+export function insertRefusal<B extends WireBoardState>(board: B, id: string, onWire: Wire, rules: WireBoardRules<CardOf<B>> = {}): WireOutcome | null {
+  const card = findCard(board, id)
+  if (!card) return { kind: "takes-no-wire", id }
+  if (rules.isFixed?.(card)) return { kind: "fixed", id }
+  if (board.wires.some((wire) => wire.includes(id))) return { kind: "not-loose", id }
+  if (!board.wires.some((wire) => sameWire(onWire, wire))) return { kind: "unwired", from: onWire[0], to: onWire[1] }
+  return null
+}
+
+/** Puts a loose card that is already on the board into a wire, as `addCard` does with a new one. */
+export function insertCard<B extends WireBoardState>(board: B, id: string, onWire: Wire, rules: WireBoardRules<CardOf<B>> = {}): WireChange<B> {
+  const refusal = insertRefusal(board, id, onWire, rules)
+  if (refusal) return { board, outcome: refusal }
+  const card = findCard(board, id) as CardOf<B>
+  return putOnWire(board, card, rules, onWire) ?? { board, outcome: { kind: "takes-no-wire", id } }
 }
 
 /** Removes a card and joins what fed it to what it fed, as far as the rules allow. */
@@ -160,6 +185,8 @@ export function describeOutcome(outcome: WireOutcome, nameOf: (id: string) => st
     case "gives-no-wire": return `No wire can start at ${nameOf(outcome.id)}.`
     case "fixed": return `${nameOf(outcome.id)} stays on the board.`
     case "added": return `${nameOf(outcome.id)} added.`
+    case "inserted": return `${nameOf(outcome.id)} is now between ${nameOf(outcome.from)} and ${nameOf(outcome.to)}.`
+    case "not-loose": return `${nameOf(outcome.id)} is already wired.`
     case "removed": {
       const cut = outcome.cut.map(nameOf).join(", ")
       return `${nameOf(outcome.id)} removed.${cut && ` No longer wired: ${cut}.`}`

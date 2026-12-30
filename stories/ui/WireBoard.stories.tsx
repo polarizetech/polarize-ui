@@ -3,8 +3,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Button } from "@/components/ui/button"
 import { Knob } from "@/components/controls"
 import { CardPicker, WireBoard, WireBoardNote, WireBoardPanel, WireCard } from "@/components/wireboard"
-import { useWireBoard, wireBoardKeys } from "@/lib/useWireBoard"
-import { cardsReaching, type PickerItem, type WireBoardCard, type WireBoardRules, type WireBoardState } from "@/lib/wireboard"
+import { useWireBoard, wireBoardKeys, type WireBoardOptions } from "@/lib/useWireBoard"
+import { addCard, cardsReaching, freshCardId, insertCard, type PickerItem, type WireBoardCard, type WireBoardRules, type WireBoardState } from "@/lib/wireboard"
 
 /* The recipe is made up. */
 
@@ -18,7 +18,8 @@ const meta: Meta = {
           "Cards to move and wire together. `useWireBoard` holds the cards, the wires and the undo history; `WireBoard`, " +
           "`WireCard` and `CardPicker` show them. Drag a card by its header, or focus its grip and use the arrow keys. Wire by " +
           "dragging from the dot on a card's right, or by pressing it and then the dot on another card's left. Press + on a wire " +
-          "to add a card there. Delete removes the selected card or wire, and Ctrl+Z or Cmd+Z undoes. For fixed cards in a grid, " +
+          "to add a card there. Drop a card with no wires on a wire to put it in; by keyboard, press the dot on its right, then + on the wire. " +
+          "Delete removes the selected card or wire, and Ctrl+Z or Cmd+Z undoes. For fixed cards in a grid, " +
           "use the Workbench board.",
       },
     },
@@ -68,8 +69,10 @@ const NOTES: Record<Kind, string> = {
   start: "Everything begins here", end: "Ready to serve", ingredient: "Goes into the mix", step: "One step", join: "Brings lines together",
 }
 
-function RecipeBoard({ initial = recipe, tidyOnAdd }: { initial?: Recipe; tidyOnAdd?: boolean }) {
-  const board = useWireBoard<Recipe>({ initial, rules, nameOf: (card) => card.name, tidyOnAdd })
+function RecipeBoard({ initial = recipe, tidyOnAdd, insertOnWire }: {
+  initial?: Recipe; tidyOnAdd?: boolean; insertOnWire?: WireBoardOptions<Recipe>["insertOnWire"]
+}) {
+  const board = useWireBoard<Recipe>({ initial, rules, nameOf: (card) => card.name, tidyOnAdd, insertOnWire })
   const [isAdding, setIsAdding] = React.useState(false)
   const reached = cardsReaching(board.wires, "table")
   const target = board.target
@@ -141,6 +144,35 @@ export const WithALoop: Story = {
 
 /** With `tidyOnAdd={false}` a new card goes under its neighbours and nothing else moves. */
 export const KeepsPlaces: Story = { render: () => <RecipeBoard tidyOnAdd={false} /> }
+
+const withLoose: Recipe = {
+  ...recipe,
+  cards: [
+    ...recipe.cards,
+    { id: "rest1", kind: "step", name: "Rest", minutes: 60 },
+    { id: "shape1", kind: "step", name: "Shape", minutes: 5 },
+    { id: "seeds1", kind: "ingredient", name: "Seeds" },
+  ],
+}
+
+/** Drag a loose card onto a wire: the wire lights, and the card goes into it. */
+export const DropOnAWire: Story = { render: () => <RecipeBoard initial={withLoose} /> }
+
+/** With `insertOnWire` an app decides: here nothing goes in after Bake, and Shape brings a Rest with it. */
+export const OwnDropRule: Story = {
+  render: () => (
+    <RecipeBoard
+      initial={withLoose}
+      insertOnWire={(board, id, wire) => {
+        if (wire[0] === "bake1") return null
+        const change = insertCard(board, id, wire, rules)
+        if (id !== "shape1") return change
+        const rest: RecipeCard = { id: freshCardId(board.cards, "rest"), kind: "step", name: "Rest", minutes: 60 }
+        return { ...change, board: addCard(change.board, rest, rules, [id, wire[1]]).board }
+      }}
+    />
+  ),
+}
 
 export const Picker: Story = {
   render: () => {

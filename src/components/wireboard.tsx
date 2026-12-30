@@ -11,6 +11,8 @@ type Surface = {
   isWiring: boolean
   dragWire: (id: string, event: React.PointerEvent) => void
   setIsMoving: (isMoving: boolean) => void
+  catching: Wire | null
+  setCatching: (wire: Wire | null) => void
 }
 
 const SurfaceContext = React.createContext<Surface | null>(null)
@@ -19,6 +21,8 @@ const SHEET_MARGIN = 48
 const KEY_STEP = 8
 const LONG_KEY_STEP = 48
 const ARROWS: Record<string, Spot> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+/** How far, in screen pixels, a card is dragged before a wire can catch it, so a click never wires one. */
+const CATCH_AFTER = 4
 
 function useRoom(region: React.RefObject<HTMLElement | null>) {
   const [room, setRoom] = React.useState({ width: 0, height: 0 })
@@ -103,6 +107,7 @@ export function WireBoard({
   const sheet = React.useRef<HTMLDivElement>(null)
   const room = useRoom(region)
   const [isMoving, setIsMoving] = React.useState(false)
+  const [catching, setCatching] = React.useState<Wire | null>(null)
   const boxes = board.cards.map((card) => boxOf(card, board.sizes))
   const width = Math.max(0, ...boxes.map((box) => box.x + box.width)) + SHEET_MARGIN
   const height = Math.max(0, ...boxes.map((box) => box.y + box.height)) + SHEET_MARGIN
@@ -122,12 +127,12 @@ export function WireBoard({
   }
 
   return (
-    <SurfaceContext.Provider value={{ board, scale, isWiring: board.from !== null || reach !== null, dragWire, setIsMoving }}>
+    <SurfaceContext.Provider value={{ board, scale, isWiring: board.from !== null || reach !== null, dragWire, setIsMoving, catching, setCatching }}>
       <div className={cn("ui-wireboard", className)} onKeyDown={pressKey} {...focusKept} {...p}>
         <div ref={region} className="ui-wireboard__region" role="region" aria-label={label} tabIndex={0}>
           <div className="ui-wireboard__page" style={{ width: width * scale, height: height * scale }} onPointerDown={clear}>
-            <div ref={sheet} className="ui-wireboard__sheet" style={{ width, height, transform: `scale(${scale})` }} onPointerDown={clear}>
-              <Wires board={board} reach={reach} onAim={onAim} wireNote={wireNote} />
+            <div ref={sheet} className="ui-wireboard__sheet" style={{ width, height, transform: `scale(${scale})`, "--wireboard-scale": scale } as React.CSSProperties} onPointerDown={clear}>
+              <Wires board={board} reach={reach} onAim={onAim} wireNote={wireNote} isDragging={isMoving} catching={catching} />
               {children}
             </div>
           </div>
@@ -138,8 +143,10 @@ export function WireBoard({
   )
 }
 
-function Wires({ board, reach, onAim, wireNote }: Pick<WireBoardProps, "board" | "onAim" | "wireNote"> & {
+function Wires({ board, reach, onAim, wireNote, isDragging, catching }: Pick<WireBoardProps, "board" | "onAim" | "wireNote"> & {
   reach: { from: string; to: Spot } | null
+  isDragging: boolean
+  catching: Wire | null
 }) {
   const boxes = new Map(board.cards.map((card) => [card.id, boxOf(card, board.sizes)]))
   const isBack = backWires(board.wires)
@@ -147,17 +154,18 @@ function Wires({ board, reach, onAim, wireNote }: Pick<WireBoardProps, "board" |
     const [from, to] = [boxes.get(wire[0]), boxes.get(wire[1])]
     if (!from || !to) return []
     const isSelected = board.selection !== null && "wire" in board.selection && sameWire(board.selection.wire, wire)
-    return [{ wire, key: wire.join(" > "), isBack: isBack[index], isSelected, ...wirePath(from, to) }]
+    return [{ wire, index, key: wire.join(" > "), isBack: isBack[index], isSelected, isCatching: sameWire(catching, wire), ...wirePath(from, to) }]
   })
   const start = reach && boxes.get(reach.from)
   return (
     <>
-      <svg className="ui-wireboard__wires" aria-hidden="true">
-        {drawn.map(({ wire, key, line, head, ...is }) => (
-          <g key={key} className="ui-wireboard__wire" data-selected={is.isSelected || undefined} data-back={is.isBack || undefined}>
+      <svg className="ui-wireboard__wires" aria-hidden="true" data-dragging={isDragging || undefined}>
+        {drawn.map(({ wire, index, key, line, head, ...is }) => (
+          <g key={key} className="ui-wireboard__wire" data-selected={is.isSelected || undefined} data-back={is.isBack || undefined}
+            data-catching={is.isCatching || undefined}>
             <path className="ui-wireboard__line" d={line} />
             <path className="ui-wireboard__head" d={head} />
-            <path className="ui-wireboard__hit" d={line} onClick={() => board.select({ wire })} />
+            <path className="ui-wireboard__hit" d={line} data-wire-index={index} onClick={() => board.select({ wire })} />
           </g>
         ))}
         {start && <path className="ui-wireboard__line" data-reaching d={`M${start.x + start.width} ${start.y + DOT_DROP}L${reach.to.join(" ")}`} />}
@@ -165,15 +173,22 @@ function Wires({ board, reach, onAim, wireNote }: Pick<WireBoardProps, "board" |
       {drawn.map(({ wire, key, middle, ...is }) => {
         const ends = `${board.nameOf(wire[0])} and ${board.nameOf(wire[1])}`
         const words = wireNote?.(wire, is.isBack)
+        const loose = board.from !== null && board.canInsert?.(board.from, wire) ? board.from : null
         return (
           <div key={key} className="ui-wireboard__tools" data-selected={is.isSelected || undefined}
             style={{ left: middle[0], top: middle[1] }} onFocus={() => board.select({ wire })}>
-            {onAim && (
-              <button type="button" className="ui-wireboard__tool" aria-label={`Add a card between ${ends}`} title="Add a card here"
+            {(onAim || loose !== null) && (
+              <button type="button" className="ui-wireboard__tool" data-on={loose !== null || undefined}
+                aria-label={loose !== null ? `Put ${board.nameOf(loose)} between ${ends}` : `Add a card between ${ends}`}
+                title={loose !== null ? `Put ${board.nameOf(loose)} here` : "Add a card here"}
                 aria-pressed={sameWire(board.target, wire)}
                 onClick={() => {
+                  if (loose !== null) {
+                    board.insert?.(loose, wire)
+                    return
+                  }
                   board.aim(wire)
-                  onAim(wire)
+                  onAim?.(wire)
                 }}>+</button>
             )}
             {words != null && <span className="ui-wireboard__words">{words}</span>}
@@ -199,14 +214,14 @@ export type WireCardProps = Omit<React.ComponentProps<"section">, "id"> & {
   raised?: boolean
 }
 
-/** One card: drag it by its header, or by its grip with the arrow keys. Its contents are its children. */
+/** One card: drag it by its header, or by its grip with the arrow keys. A loose one can be dropped on a wire. Its contents are its children. */
 export function WireCard({ id, note, action, width = 208, dimmed, raised, className, style, children, ...p }: WireCardProps) {
   const surface = React.useContext(SurfaceContext)
   if (!surface) throw new Error("WireCard must be inside a WireBoard")
-  const { board, scale, isWiring, dragWire, setIsMoving } = surface
+  const { board, scale, isWiring, dragWire, setIsMoving, catching, setCatching } = surface
   const { setSize, nameOf, endGesture } = board
   const section = React.useRef<HTMLElement>(null)
-  const held = React.useRef<{ x: number; y: number; at: Spot } | null>(null)
+  const held = React.useRef<{ x: number; y: number; at: Spot; isDragging: boolean } | null>(null)
   const card = board.cards.find((other) => other.id === id)
   const name = nameOf(id)
   const [x, y] = card?.at ?? [0, 0]
@@ -228,20 +243,38 @@ export function WireCard({ id, note, action, width = 208, dimmed, raised, classN
     const control = (event.target as Element).closest("button, a, input, select, textarea")
     if (event.button !== 0 || (control && !control.matches(".ui-wirecard__grip"))) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    held.current = { x: event.clientX, y: event.clientY, at: [x, y] }
+    held.current = { x: event.clientX, y: event.clientY, at: [x, y], isDragging: false }
     endGesture()
     setIsMoving(true)
   }
+  const wireUnder = (event: React.PointerEvent): Wire | null => {
+    const surfaceElement = section.current?.closest(".ui-wireboard")
+    for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+      if (section.current?.contains(element) || !surfaceElement?.contains(element)) continue
+      if (element.closest(".ui-wirecard, .ui-wireboard__panel")) return null
+      const index = element.getAttribute("data-wire-index")
+      const wire = index === null ? undefined : board.wires[Number(index)]
+      if (wire) return board.canInsert?.(id, wire) ? wire : null
+    }
+    return null
+  }
   const drag = (event: React.PointerEvent) => {
     const start = held.current
-    if (start) board.move(id, [start.at[0] + (event.clientX - start.x) / scale, start.at[1] + (event.clientY - start.y) / scale])
+    if (!start) return
+    const [right, down] = [event.clientX - start.x, event.clientY - start.y]
+    board.move(id, [start.at[0] + right / scale, start.at[1] + down / scale])
+    start.isDragging ||= Math.hypot(right, down) >= CATCH_AFTER
+    if (start.isDragging) setCatching(wireUnder(event))
   }
-  const drop = () => {
+  const letGo = (wire: Wire | null) => {
     if (!held.current) return
     held.current = null
+    if (wire) board.insert?.(id, wire)
     endGesture()
     setIsMoving(false)
+    setCatching(null)
   }
+  const drop = (event: React.PointerEvent) => letGo(held.current?.isDragging ? wireUnder(event) : null)
   const nudge = (event: React.KeyboardEvent) => {
     const direction = ARROWS[event.key]
     if (!direction) return
@@ -256,12 +289,12 @@ export function WireCard({ id, note, action, width = 208, dimmed, raised, classN
   return (
     <section ref={section} aria-label={name} className={cn("ui-wirecard", className)} style={{ ...style, left: x, top: y, width }}
       data-wire-into={takesWire ? id : undefined} data-selected={isSelected || undefined} data-dimmed={dimmed || undefined}
-      data-raised={raised || undefined} onPointerDown={select} onFocus={select} {...p}>
+      data-raised={raised || undefined} data-catching={(isSelected && catching !== null) || undefined} onPointerDown={select} onFocus={select} {...p}>
       {takesWire && (
         <button type="button" className="ui-wirecard__dot ui-wirecard__dot--in" aria-label={`Wire into ${name}`} title={`Wire into ${name}`}
           data-on={(isWiring && board.from !== id) || undefined} onClick={() => board.pickInto(id)} />
       )}
-      <div className="ui-wirecard__header" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>
+      <div className="ui-wirecard__header" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={() => letGo(null)}>
         <button type="button" className="ui-wirecard__grip" aria-label={`Move ${name} with the arrow keys`}
           title="Drag, or use the arrow keys" onKeyDown={nudge} onBlur={endGesture}><GripVertical aria-hidden="true" /></button>
         <div className="ui-wirecard__title">
@@ -287,10 +320,15 @@ export function WireCard({ id, note, action, width = 208, dimmed, raised, classN
 }
 
 /** Says what just happened or what to press next, to everyone. Its children show when there is nothing to say. */
-export function WireBoardNote({ board, className, children, ...p }: React.ComponentProps<"p"> & { board: Pick<WireBoardView, "from" | "note"> }) {
+export function WireBoardNote({ board, className, children, ...p }: React.ComponentProps<"p"> & {
+  board: Pick<WireBoardView, "from" | "note"> & Partial<Pick<WireBoardView, "wires" | "canInsert">>
+}) {
+  const { from } = board
+  const goesOnAWire = from !== null && board.wires?.some((wire) => board.canInsert?.(from, wire))
+  const next = `Now press the dot on the left of the card it goes into${goesOnAWire ? ", or + on a wire to put it there" : ""}.`
   return (
     <p role="status" className={cn("ui-wireboard__note", className)} {...p}>
-      {board.from !== null ? "Now press the dot on the left of the card it goes into." : board.note || children}
+      {from !== null ? next : board.note || children}
     </p>
   )
 }
